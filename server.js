@@ -15,6 +15,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
 };
+// Shown on the About us and Contact us pages, with the longest each may be.
+const PAGE_TEXT = { aboutEn: 3000, aboutAr: 3000, phone: 30, whatsapp: 30, email: 120, address: 200, tiktok: 200 };
 const UPLOAD = /^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/;
 
 class HttpError extends Error {
@@ -92,6 +94,7 @@ export function createApp({ dataDir, trustProxy = false }) {
   });
   const config = () => ({
     shopName: getSetting(db, 'shopName'), currency: getSetting(db, 'currency'),
+    ...Object.fromEntries(Object.keys(PAGE_TEXT).map((k) => [k, getSetting(db, k) ?? ''])),
   });
 
   function plateInput(b, old) {
@@ -271,6 +274,17 @@ export function createApp({ dataDir, trustProxy = false }) {
       currency: text(body.currency, 'Currency', 3, { required: true }).toUpperCase(),
     };
     if (!/^[A-Z]{3}$/.test(next.currency)) fail(400, 'Use a 3-letter currency code, such as ILS or USD.');
+    for (const [k, max] of Object.entries(PAGE_TEXT)) if (body[k] !== undefined) next[k] = text(body[k], k, max);
+    if (next.phone) next.phone = phoneNumber(next.phone);
+    if (next.whatsapp) {
+      next.whatsapp = phoneNumber(next.whatsapp).replace(/^00/, '+');
+      if (!next.whatsapp.startsWith('+')) fail(400, 'Start the WhatsApp number with + and the country code.');
+    }
+    if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) fail(400, 'Enter a valid email address.');
+    if (next.tiktok) {
+      const name = next.tiktok.match(/^(?:https:\/\/(?:www\.)?tiktok\.com\/)?@?([\w.]{2,24})\/?(?:\?.*)?$/)?.[1] ?? fail(400, 'Enter a TikTok name such as @numra.');
+      next.tiktok = `@${name}`;
+    }
     for (const [k, v] of Object.entries(next)) setSetting(db, k, v);
     if (body.removeKey === true) setSetting(db, 'openaiKey', '');
     else if (body.openaiKey) setSetting(db, 'openaiKey', text(body.openaiKey, 'OpenAI key', 300));

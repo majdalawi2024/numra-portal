@@ -100,6 +100,38 @@ function renderPlate(id) {
     ${more.length ? `<section class="shelf"><div class="in"><h2>${t('More plates')}</h2><ul class="grid">${more.map(card).join('')}</ul></div></section>` : ''}`;
 }
 
+// ---- About us and Contact us ----
+function renderAbout() {
+  const own = state.config[lang === 'ar' ? 'aboutAr' : 'aboutEn'] || state.config.aboutEn || state.config.aboutAr;
+  const text = own ? `<p class="note" dir="auto">${esc(own)}</p>` : ABOUT.map((x) => `<p>${t(x)}</p>`).join('');
+  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo">
+    <div class="facts"><h1>${t('About us')}</h1>${text}<a class="btn" href="#plates">${t('See the plates')}</a></div>
+    <div class="frame">${carScene('sunset', { number: 'NUMRA' })}</div></div></div></section>`;
+}
+
+function renderContact() {
+  const c = state.config;
+  const ways = [
+    c.phone && ['Phone', `<a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a>`],
+    c.whatsapp && ['WhatsApp', `<a href="https://wa.me/${esc(c.whatsapp.slice(1))}" target="_blank" rel="noopener" dir="ltr">${esc(c.whatsapp)}</a>`],
+    c.email && ['Email', `<a href="mailto:${esc(c.email)}" dir="ltr">${esc(c.email)}</a>`],
+    c.tiktok && ['TikTok', `<a href="https://www.tiktok.com/${esc(c.tiktok)}" target="_blank" rel="noopener" dir="ltr">${esc(c.tiktok)}</a>`],
+    c.address && ['Address', `<span dir="auto">${esc(c.address)}</span>`],
+  ].filter(Boolean);
+  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo">
+    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Write to us in the chat. We answer there, and you can come back any time to read the reply.')}</p>
+      <button class="btn" data-chat>${t('Start a chat')}</button>
+      ${ways.length ? `<dl>${ways.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div>
+    <div class="frame">${carScene('fog', { number: 'NUMRA' })}</div></div></div></section>`;
+}
+
+const ABOUT = [
+  'Numra is a shop for special Palestinian number plates.',
+  'Browse the numbers on sale, or type the one you have in mind and see how it looks on a car.',
+  'When you find your number, chat with us. We agree the price, payment and handover with you directly.',
+  'Can’t find it? Tell us the digits you want and we’ll look for it.',
+];
+
 // ---- Buyer chat ----
 const chat = { open: false, about: null, data: { name: null, messages: [], unread: 0 }, last: null };
 

@@ -23,6 +23,17 @@ const AR = {
   'This number has a new owner.': 'هذا الرقم صار له صاحب جديد.', 'Payment and handover are agreed in the chat.': 'الدفع والتسليم بالاتفاق في المحادثة.',
   'More plates': 'لوحات أخرى', 'Special Palestinian number plates.': 'أرقام لوحات فلسطينية مميزة.',
   'Car in the drawn pictures:': 'السيارة في الصور المرسومة:', 'modified': 'مع تعديلات', 'Number plate {p}': 'لوحة رقم {p}', 'A car wearing plate {p}': 'سيارة عليها لوحة {p}',
+  // Pages
+  Home: 'الرئيسية', 'About us': 'من نحن', 'Contact us': 'اتصل بنا', 'See the plates': 'شاهد اللوحات', 'Start a chat': 'ابدأ محادثة',
+  Phone: 'الهاتف', WhatsApp: 'واتساب', Email: 'البريد الإلكتروني', TikTok: 'تيك توك', Address: 'العنوان',
+  'Write to us in the chat. We answer there, and you can come back any time to read the reply.': 'اكتب لنا في المحادثة. بنرد عليك هناك، وبتقدر ترجع بأي وقت لتقرأ الرد.',
+  'Numra is a shop for special Palestinian number plates.': 'نمرة متجر لأرقام اللوحات الفلسطينية المميزة.',
+  'Browse the numbers on sale, or type the one you have in mind and see how it looks on a car.': 'تصفّح الأرقام المعروضة، أو اكتب الرقم اللي ببالك وشوفه على السيارة.',
+  'When you find your number, chat with us. We agree the price, payment and handover with you directly.': 'لما تلاقي رقمك، احكي معنا. بنتفق معك مباشرة على السعر والدفع والتسليم.',
+  'Can’t find it? Tell us the digits you want and we’ll look for it.': 'ما لقيته؟ احكي لنا الأرقام اللي بدك إياها وإحنا بندور عليها.',
+  'Fill in only what buyers may see. Empty ones stay hidden.': 'املأ فقط ما تريد أن يراه المشترون. الخانات الفارغة لا تظهر.', 'Leave empty to use the standard text.': 'اتركه فارغًا لاستخدام النص الأساسي.',
+  'English text': 'النص بالإنجليزية', 'Arabic text': 'النص بالعربية', 'Enter a valid email address.': 'أدخل بريدًا إلكترونيًا صحيحًا.', 'Enter a TikTok name such as @numra.': 'أدخل اسم تيك توك مثل @numra.',
+  'Start the WhatsApp number with + and the country code.': 'ابدأ رقم الواتساب بعلامة + ورمز الدولة.',
   // Chat
   'Chat': 'محادثة', 'Chat with us': 'احكي معنا', 'Close chat': 'إغلاق المحادثة', 'Close': 'إغلاق',
   'Hi {name}! Which number are you after? Leave a message and come back here for the reply.': 'أهلًا {name}! أي رقم بدك؟ اترك رسالة وارجع هنا لتشوف الرد.',

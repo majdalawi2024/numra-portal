@@ -56,6 +56,10 @@ function platePicture(p) {
     <g transform="translate(132 104) scale(1.8)"><rect x="3" y="9" width="514" height="110" rx="12" opacity=".35"/>${plateArt(p)}</g></svg>`;
 }
 
+// A scene whose car wears the given plate, with no large plate above it.
+const carScene = (key, p) => `<svg class="pic" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <image href="${SCENES[key].src}" width="1200" height="800"/>${platedOn(SCENES[key].slot, p, SCENES[key].shade)}</svg>`;
+
 // The hero: a full-width car wearing whatever number is typed.
 const heroArt = (p) => `<svg id="car" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMax slice" role="img" aria-label="${esc(t('A car wearing plate {p}', { p: plateLabel(p) }))}">
   <image href="${HERO.src}" width="1800" height="1000"/>${platedOn(HERO.slot, p, HERO.shade)}</svg>`;

@@ -151,6 +151,20 @@ test('behind Fly.io, sign-in limits follow the real visitor', async (t) => {
   assert.equal((await from('203.0.113.6')).status, 401);
 });
 
+test('contact details: cleaned, checked and shown to buyers', async (t) => {
+  const { admin, client } = await start(t);
+  const base = { shopName: 'Numra', currency: 'ILS' };
+  const put = (b) => admin('PUT', '/api/admin/settings', { ...base, ...b });
+  assert.equal((await put({ whatsapp: '0590000000' })).status, 400);
+  assert.equal((await put({ email: 'nope' })).status, 400);
+  assert.equal((await put({ tiktok: 'https://evil.example/x' })).status, 400);
+  assert.equal((await put({ whatsapp: '00970 59 000 0000', tiktok: 'https://www.tiktok.com/@numra', address: 'Ramallah' })).status, 200);
+  assert.equal((await put({ aboutEn: 'Hi' })).status, 200);
+  const { body } = await client()('GET', '/api/config');
+  assert.deepEqual([body.whatsapp, body.tiktok, body.address, body.aboutEn], ['+970590000000', '@numra', 'Ramallah', 'Hi']);
+  assert.ok(!('openaiKey' in body));
+});
+
 test('changing the password signs everyone out', async (t) => {
   const { admin } = await start(t);
   assert.equal((await admin('POST', '/api/admin/password', { username: 'noor', current: 'x', next: 'a-new-password' })).status, 403);

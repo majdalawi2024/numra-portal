@@ -237,6 +237,15 @@ async function renderAdminSettings() {
     <form class="sheet" id="shop-form"><h1>${t('Shop')}</h1>
       <label>${t('Shop name')}<input id="s-name" maxlength="40" required value="${esc(s.shopName)}"></label>
       <label>${t('Currency code')}<input id="s-cur" maxlength="3" required value="${esc(s.currency)}"></label>
+      <h2>${t('Contact us')}</h2><p class="hint">${t('Fill in only what buyers may see. Empty ones stay hidden.')}</p>
+      <div class="pair"><label>${t('Phone')}<input id="s-phone" type="tel" dir="ltr" maxlength="30" value="${esc(s.phone)}"></label>
+      <label>${t('WhatsApp')}<input id="s-whatsapp" type="tel" dir="ltr" maxlength="30" value="${esc(s.whatsapp)}" placeholder="+970 …"></label></div>
+      <div class="pair"><label>${t('Email')}<input id="s-email" type="email" dir="ltr" maxlength="120" value="${esc(s.email)}"></label>
+      <label>${t('TikTok')}<input id="s-tiktok" dir="ltr" maxlength="200" value="${esc(s.tiktok)}" placeholder="@"></label></div>
+      <label>${t('Address')}<input id="s-address" dir="auto" maxlength="200" value="${esc(s.address)}"></label>
+      <h2>${t('About us')}</h2><p class="hint">${t('Leave empty to use the standard text.')}</p>
+      <label>${t('English text')}<textarea id="s-aboutEn" dir="ltr" rows="4" maxlength="3000">${esc(s.aboutEn)}</textarea></label>
+      <label>${t('Arabic text')}<textarea id="s-aboutAr" dir="rtl" rows="4" maxlength="3000">${esc(s.aboutAr)}</textarea></label>
       <h2>${t('AI pictures')}</h2>
       <p class="hint">${esc(t(s.aiNote || (s.aiFromServer ? 'On. The key is set on the server.' : s.aiReady ? 'On. Your key is saved and never shown again.' : 'Off. Paste an OpenAI API key to switch them on. OpenAI charges your account for each picture.')))}</p>
       ${s.aiFromServer || s.aiNote ? '' : `<label>${t(s.aiReady ? 'Replace the key' : 'OpenAI API key')}<input id="s-key" type="password" autocomplete="off" maxlength="300"></label>`}
@@ -247,7 +256,8 @@ async function renderAdminSettings() {
       <label>${t('New password, 10 characters or more')}<input type="password" id="p-new" autocomplete="new-password" minlength="10" required></label>
       <div class="row"><button class="btn">${t('Save sign-in details')}</button></div></form>`}</div>`);
   const save = (extra) => busy($('#shop-form .btn'), async () => {
-    await api('PUT', '/api/admin/settings', { shopName: $('#s-name').value, currency: $('#s-cur').value, openaiKey: $('#s-key')?.value, ...extra });
+    await api('PUT', '/api/admin/settings', { shopName: $('#s-name').value, currency: $('#s-cur').value,
+      ...Object.fromEntries(['phone', 'whatsapp', 'email', 'tiktok', 'address', 'aboutEn', 'aboutAr'].map((k) => [k, $(`#s-${k}`).value])), openaiKey: $('#s-key')?.value, ...extra });
     state.config = await api('GET', '/api/config');
     renderFrame();
     toast(t('Settings saved'));

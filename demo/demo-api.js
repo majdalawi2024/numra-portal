@@ -1,9 +1,9 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-1', now = Date.now();
+  const KEY = 'numra-demo-2', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   let db = {
-    config: { shopName: 'Numra', currency: 'ILS' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', messages: [],
+    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', messages: [],
     plates: [P(12, '90999', 'H', 'garage', 24000), P(11, '22422', 'H', 'fog', 18000), P(10, '33733', 'M', 'night', 21000), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false }),
       P(8, '11118', 'H', 'studio', 16500), P(7, '22292', 'A', 'day', 15000), P(6, '99993', 'H', 'fog', 17500, { sold: true }), P(5, '70777', 'H', 'garage', 22000),
       P(4, '50555', 'H', 'sunset', 19000, { sold: true }), P(3, '60666', 'H', 'studio', 20000, { visible: false })],
@@ -51,7 +51,7 @@
       case 'POST /api/admin/chats/:id/seen': db.seen.admin = lastId(); return {};
       case 'DELETE /api/admin/chats/:id': db.messages = []; db.name = null; db.phone = db.city = ''; return {};
       case 'GET /api/admin/settings': return settings();
-      case 'PUT /api/admin/settings': db.config = { shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
+      case 'PUT /api/admin/settings': db.config = { ...b, openaiKey: undefined, shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
       default: return no('That isn’t part of the preview.');
     }
   }

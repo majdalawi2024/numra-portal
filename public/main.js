@@ -8,7 +8,8 @@ function renderFrame() {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   $('.skip').textContent = t('Skip to content');
   $('#top').innerHTML = `<div class="in"><a class="logo" href="#plates">${logo}</a><nav>${inAdmin
-    ? `<a href="#plates">${t('See the shop')}</a>` : state.admin ? `<a href="#admin">${t('Admin')}</a>` : ''}
+    ? `<a href="#plates">${t('See the shop')}</a>`
+    : [['plates', 'Home'], ['about', 'About us'], ['contact', 'Contact us']].map(([h, n]) => `<a href="#${h}" ${h === (location.hash.slice(1) || 'plates') ? 'aria-current="page"' : ''}>${t(n)}</a>`).join('')}
     <button id="lang" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button></nav></div>`;
   $('#lang').onclick = () => { setLang(lang === 'ar' ? 'en' : 'ar'); route(); };
   $('#foot').innerHTML = `<div class="in"><strong>${name}</strong><span>${t('Special Palestinian number plates.')}</span><a href="#admin">${t('Admin')}</a>
@@ -32,7 +33,10 @@ async function route() {
       state.plates = await api('GET', '/api/plates');
       if (mine !== turn) return;
       const id = hash.match(/^plate-(\d+)$/)?.[1];
-      if (id) renderPlate(+id); else renderShop();
+      if (id) renderPlate(+id);
+      else if (hash === 'about') renderAbout();
+      else if (hash === 'contact') renderContact();
+      else renderShop();
       renderChat();
     }
   } catch (e) {
