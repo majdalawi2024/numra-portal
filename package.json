@@ -1,0 +1,13 @@
+{
+  "name": "numra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A portal for selling special number plates",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test",
+    "reset-password": "node --disable-warning=ExperimentalWarning server.js --reset-password"
+  }
+}

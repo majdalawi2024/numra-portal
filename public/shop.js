@@ -1,0 +1,195 @@
+// What buyers see: the hero, the plates and the chat.
+const filters = { q: '', letter: '', show: 'all', sort: 'new' };
+
+const priceTag = (p) => (p.price == null ? t('Ask for price') : money(p.price));
+const squash = (s) => String(s).toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+function shownPlates() {
+  const q = squash(filters.q);
+  const list = state.plates.filter((p) => (!q || squash(p.number + p.code).includes(q) || squash(p.code + p.number).includes(q))
+    && (!filters.letter || p.code === filters.letter)
+    && (filters.show === 'all' || (filters.show === 'sold') === p.sold));
+  const order = {
+    new: (a, b) => b.id - a.id,
+    low: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || b.id - a.id,
+    high: (a, b) => (b.price ?? -1) - (a.price ?? -1) || b.id - a.id,
+  }[filters.sort];
+  return list.sort((a, b) => a.sold - b.sold || order(a, b));
+}
+
+const cityOf = (p) => (CITIES[p.code] ? t(CITIES[p.code]) : '');
+const frame = (p) => `<div class="frame">${platePicture(p)}${p.sold ? `<b class="stamp">${t('Sold')}</b>` : ''}</div>`;
+const card = (p) => `<li class="card ${p.sold ? 'sold' : ''}"><a href="#plate-${p.id}">${frame(p)}
+  <div class="info"><h3 dir="ltr">${esc(plateLabel(p))}</h3><span class="${p.price == null ? 'askp' : 'price'}">${esc(priceTag(p))}</span>
+  <p>${esc(cityOf(p))}</p></div></a></li>`;
+
+function heroPlate() {
+  const typed = filters.q.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8);
+  const star = state.plates.find((p) => !p.sold) || state.plates[0];
+  if (!typed) return star || { code: 'H', number: '90999' };
+  const m = typed.match(/^(\p{L}?)(\p{N}+)(\p{L}*)$/u);
+  return m ? { number: m[2], code: m[3] || m[1] } : { number: typed, code: '' };
+}
+
+function renderShop() {
+  const letters = [...new Set(state.plates.map((p) => p.code).filter(Boolean))].sort();
+  if (!letters.includes(filters.letter)) filters.letter = '';
+  $('#main').innerHTML = `
+    <section class="hero"><div id="carbox"></div>
+      <div class="pitch"><h1>${t('The number people remember')}</h1><p>${t('Type a number and see it on the car.')}</p>
+        <input id="q" dir="ltr" type="search" autocomplete="off" maxlength="10" placeholder="90999 H" aria-label="${t('Try a number')}" value="${esc(filters.q)}">
+        <a id="found" role="status" href="#main"></a></div>
+    </section>
+    <section class="shelf" id="shelf"><div class="in">
+      <div class="bar"><h2>${t('On sale now')}</h2>
+        <div class="controls">
+          <select id="f-letter" aria-label="${t('Letter')}"><option value="">${t('Any letter')}</option>${letters.map((l) => `<option value="${esc(l)}">${esc(l)}${CITIES[l] ? ` ${t(CITIES[l])}` : ''}</option>`).join('')}</select>
+          <select id="f-show" aria-label="${t('Show')}"><option value="all">${t('All')}</option><option value="open">${t('Available')}</option><option value="sold">${t('Sold')}</option></select>
+          <select id="f-sort" aria-label="${t('Sort')}"><option value="new">${t('Newest')}</option><option value="low">${t('Lowest price')}</option><option value="high">${t('Highest price')}</option></select>
+        </div></div>
+      <ul class="grid" id="grid"></ul>
+    </div></section>
+    <section class="wish"><img src="${SCENES.studio.src}" alt="" loading="lazy"><div class="in"><h2>${t('Can’t find your number?')}</h2>
+      <p>${t('Send us the digits you want. We’ll look for it and reply in the chat.')}</p><button class="btn" data-chat>${t('Ask for a number')}</button></div></section>`;
+  for (const k of ['letter', 'show', 'sort']) {
+    const el = $(`#f-${k}`);
+    el.value = filters[k];
+    el.onchange = () => { filters[k] = el.value; renderGrid(); };
+  }
+  $('#q').oninput = (e) => { filters.q = e.target.value; renderHero(); renderGrid(); };
+  $('#q').onkeydown = (e) => { if (e.key === 'Enter') { e.target.blur(); $('#shelf').scrollIntoView(); } };
+  $('#found').onclick = (e) => { e.preventDefault(); if (shownPlates().some((p) => !p.sold)) $('#shelf').scrollIntoView(); else openChat(); };
+  renderHero();
+  renderGrid();
+}
+
+function renderHero() {
+  const p = heroPlate();
+  const car = $('#car');
+  if (!car) $('#carbox').innerHTML = heroArt(p);
+  else { car.lastElementChild.outerHTML = platedOn(HERO.slot, p, HERO.shade); car.setAttribute('aria-label', t('A car wearing plate {p}', { p: plateLabel(p) })); }
+}
+
+function renderGrid() {
+  const list = shownPlates();
+  const open = list.filter((p) => !p.sold).length;
+  $('#found').textContent = !filters.q.trim() ? '' : open ? t('{n} available below', { n: open })
+    : t(list.length ? 'Already sold. We may find you one like it.' : 'Not listed right now. Ask us to find it.');
+  const none = state.plates.length ? ['No plate matches', 'Change the filters, or tell us the number you want.'] : ['New plates are on the way', 'Tell us the number you want and we’ll look for it.'];
+  $('#grid').innerHTML = list.length ? list.map(card).join('')
+    : `<li class="empty"><h3>${t(none[0])}</h3><p>${t(none[1])}</p><button class="btn" data-chat>${t('Ask for a number')}</button></li>`;
+}
+
+function renderPlate(id) {
+  const p = state.plates.find((x) => x.id === id);
+  if (!p) {
+    $('#main').innerHTML = `<div class="empty"><h1>${t('This plate isn’t listed any more')}</h1><a class="btn" href="#plates">${t('See all plates')}</a></div>`;
+    return;
+  }
+  const more = state.plates.filter((x) => x.id !== id && !x.sold).slice(0, 3);
+  $('#main').innerHTML = `
+    <section class="one"><div class="in"><a class="back" href="#plates">${t('All plates')}</a>
+      <div class="duo ${p.sold ? 'sold' : ''}">${frame(p)}
+        <div class="facts"><h1 dir="ltr">${esc(plateLabel(p))}</h1>
+          ${cityOf(p) ? `<p class="tags"><span>${esc(cityOf(p))}</span></p>` : ''}
+          <p class="${p.price == null ? 'big none' : 'big'}">${esc(priceTag(p))}</p>
+          ${p.note ? `<p class="note" dir="auto">${esc(p.note)}</p>` : ''}
+          <button class="btn" data-chat="${p.id}">${t(p.sold ? 'Find me one like it' : 'Chat about this plate')}</button>
+          <p class="hint">${t(p.sold ? 'This number has a new owner.' : 'Payment and handover are agreed in the chat.')}</p></div>
+      </div></div></section>
+    ${more.length ? `<section class="shelf"><div class="in"><h2>${t('More plates')}</h2><ul class="grid">${more.map(card).join('')}</ul></div></section>` : ''}`;
+}
+
+// ---- Buyer chat ----
+const chat = { open: false, about: null, data: { name: null, messages: [], unread: 0 }, last: null };
+
+async function loadChat() {
+  const known = chat.data.name;
+  chat.data = await api('GET', '/api/chat');
+  if (chat.open && known !== chat.data.name) renderChat();
+  if (chat.open && chat.data.unread) { await api('POST', '/api/chat/seen', {}); chat.data.unread = 0; }
+  paintChat();
+}
+
+function paintChat() {
+  const { name, messages, unread } = chat.data;
+  const fab = $('#fab');
+  if (fab) fab.innerHTML = `${t('Chat')}${unread ? ` <b>${unread}</b>` : ''}`;
+  if (!chat.open || !$('#log')) return;
+  const key = `${messages.length}:${messages.at(-1)?.id}`;
+  if (chat.last !== key) {
+    chat.last = key;
+    $('#log').innerHTML = messages.length ? bubbles(messages, 'buyer') : `<p class="hello">${esc(t('Hi {name}! Which number are you after? Leave a message and come back here for the reply.', { name }))}</p>`;
+    $('#log').scrollTop = 1e9;
+  }
+}
+
+function renderChat() {
+  const p = chat.about && state.plates.find((x) => x.id === chat.about);
+  const draft = $('#body')?.value ?? '';
+  const typed = ['c-name', 'c-phone', 'c-city'].map((id) => $(`#${id}`)?.value ?? '');
+  chat.last = null;
+  const tag = p ? `<p class="about">${esc(t('About {p}', { p: plateLabel(p) }))}<button type="button" id="unabout" aria-label="${t('Remove plate')}">×</button></p>` : '';
+  $('#chat').innerHTML = chat.open ? `
+    <section class="panel" role="dialog" aria-label="${t('Chat with us')}">
+      <header><h2>${t('Chat with us')}</h2><button class="x" id="chat-x" aria-label="${t('Close chat')}">×</button></header>
+      ${chat.data.name ? `<div id="log" aria-live="polite"></div>
+      <form id="say">
+        ${tag}
+        <label class="sr" for="body">${t('Message')}</label>
+        <div class="send"><textarea id="body" dir="auto" rows="2" maxlength="1000" required placeholder="${t('Write a message')}"></textarea><button class="btn">${t('Send')}</button></div>
+        <p class="hint">${t('Never send passwords or card numbers here.')}</p>
+      </form>` : `<form id="who"><h3>${t('First, tell us who you are')}</h3>${tag}
+        <label>${t('Name')}<input id="c-name" maxlength="60" required autocomplete="name"></label>
+        <label>${t('Phone number')}<input id="c-phone" type="tel" dir="ltr" maxlength="30" required autocomplete="tel" placeholder="059 000 0000"></label>
+        <label>${t('City')}<input id="c-city" maxlength="40" required list="cities" autocomplete="address-level2"></label>
+        <datalist id="cities">${Object.values(CITIES).map((c) => `<option value="${t(c)}">`).join('')}</datalist>
+        <button class="btn dark">${t('Start chat')}</button><p class="hint">${t('Only the shop sees these details.')}</p>
+      </form>`}
+    </section>` : '<button class="btn" id="fab"></button>';
+  if (chat.open) {
+    $('#chat-x').onclick = () => { chat.open = false; renderChat(); $('#fab').focus(); };
+    if (p) $('#unabout').onclick = () => { chat.about = null; $('.about').remove(); };
+    if (!chat.data.name) {
+      ['c-name', 'c-phone', 'c-city'].forEach((id, i) => { $(`#${id}`).value = typed[i]; });
+      $('#who').onsubmit = (e) => {
+        e.preventDefault();
+        busy($('#who .btn'), async () => {
+          await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: $('#c-city').value });
+          await loadChat();
+          $('#body').focus();
+        });
+      };
+      return;
+    }
+    $('#body').value = draft;
+    $('#body').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#say').requestSubmit(); } };
+    $('#say').onsubmit = (e) => {
+      e.preventDefault();
+      const body = $('#body').value;
+      if (!body.trim()) return;
+      busy($('#say .btn'), async () => {
+        await api('POST', '/api/chat', { body, plateId: chat.about });
+        chat.about = null;
+        $('.about')?.remove();
+        $('#body').value = '';
+        await loadChat();
+      });
+    };
+  } else $('#fab').onclick = () => openChat();
+  paintChat();
+}
+
+function openChat(plateId = null) {
+  chat.open = true;
+  chat.about = plateId;
+  renderChat();
+  $(chat.data.name ? '#body' : '#c-name').focus();
+  loadChat().catch((e) => toast(t(e.message)));
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-chat]');
+  if (b) openChat(+b.dataset.chat || null);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && chat.open && !dialog.open) $('#chat-x')?.click(); });

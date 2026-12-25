@@ -1,0 +1,43 @@
+# Numra نمرة
+
+A shop portal for special number plates. Buyers browse and chat; the admin lists plates, sets prices and pictures, and marks plates as sold.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
+
+    npm start
+
+The first sign-in is username `admin`, password `admin`. **Change both in Admin > Settings before the portal goes online**, because these are the first ones anyone would guess. Open http://localhost:5000 for the shop and http://localhost:5000/admin to sign in.
+
+If port 5000 is busy, start on another one with `PORT=5050 npm start`. On a Mac, AirPlay Receiver often uses 5000.
+
+Locked out? Stop the portal and run `npm run reset-password` to go back to `admin` / `admin`, or to `ADMIN_USERNAME` and `ADMIN_PASSWORD` if you set them.
+
+## Settings
+
+In **Admin > Settings** you can change the shop name, the currency and the OpenAI key for AI pictures. Server options are listed in `.env.example`.
+
+- **Pictures**: *Car scene* puts the plate on one of six built-in car pictures. *AI* makes a new car photo and the portal draws your exact plate on top, because image models often get digits wrong. *My photo* uses your upload.
+- **Prices**: whole numbers. A hidden price shows as "Ask for price" and is never sent to buyers.
+- **Languages**: Arabic and English. Visitors start in their browser's language and can switch at the top. Arabic text lives in `public/lang.js`.
+- **Chat**: buyers give their name, phone number and city before the first message, and only the admin can see them. A buyer's chat stays with the browser they started it in.
+
+## Put it online
+
+Use any host that runs a Node.js app or a Docker container and gives it a **permanent disk**.
+
+    docker build -t numra .
+    docker run -p 5000:5000 -v numra-data:/data -e ADMIN_PASSWORD=choose-a-long-one numra
+
+- Serve it over HTTPS.
+- Everything lives in the data folder (`/data` in Docker): listings, chats with buyers' phone numbers, pictures and the OpenAI key. Back it up and keep it private.
+- Set `TRUST_PROXY=1` only behind a proxy (the Docker image does this). Run one copy at a time.
+
+## Work on it
+
+`npm test` checks the server. `server.js` and `lib/` are the server, `public/` is the site, and `demo/build.sh <folder>` builds the browser-only preview.
+
+## Credits
+
+The car pictures were rendered from [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Darmstadt Graphics Group, CC BY 4.0, modified. Keep the credit in the page footer while you use them. Skies and streets come from Poly Haven (CC0). Fonts: Alexandria and Overpass (SIL Open Font License).
