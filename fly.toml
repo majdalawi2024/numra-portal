@@ -1,7 +1,7 @@
 # Fly.io setup. The disk keeps plates, chats and pictures between updates.
 # Run one machine only: each machine would have its own separate data.
-app = "numra"
-primary_region = "fra"
+app = "numra-portal"
+primary_region = "sjc"
 
 [build]
   dockerfile = "Dockerfile"
