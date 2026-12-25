@@ -9,9 +9,9 @@ import { setLogin } from '../lib/db.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-async function start(t) {
+async function start(t, options) {
   const dataDir = mkdtempSync(join(tmpdir(), 'noor-'));
-  const { server, db } = createApp({ dataDir });
+  const { server, db } = createApp({ dataDir, ...options });
   setLogin(db, 'admin', 'correct-horse');
   await new Promise((r) => server.listen(0, r));
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -139,6 +139,16 @@ test('other sites and odd paths are refused', async (t) => {
   assert.equal((await admin('POST', '/api/admin/plates', { number: '3' }, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await client()('GET', '/..%2fserver.js')).status, 404);
   assert.equal((await client()('GET', '/uploads/..%2fnoor.db')).status, 404);
+});
+
+test('behind Fly.io, sign-in limits follow the real visitor', async (t) => {
+  process.env.FLY_APP_NAME = 'numra';
+  t.after(() => { delete process.env.FLY_APP_NAME; });
+  const { client } = await start(t, { trustProxy: true });
+  const from = (ip) => client()('POST', '/api/login', { username: 'admin', password: 'nope' }, { 'fly-client-ip': ip, 'x-forwarded-for': `${ip}, 66.241.0.1` });
+  for (let i = 0; i < 10; i++) assert.equal((await from('203.0.113.5')).status, 401);
+  assert.equal((await from('203.0.113.5')).status, 429);
+  assert.equal((await from('203.0.113.6')).status, 401);
 });
 
 test('changing the password signs everyone out', async (t) => {

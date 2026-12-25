@@ -330,7 +330,8 @@ export function createApp({ dataDir, trustProxy = false }) {
     }
     const setCookies = [];
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    const forwarded = trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim();
+    // On Fly.io the last X-Forwarded-For entry is the app's own address, so use Fly's header there.
+    const forwarded = trustProxy && (process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : req.headers['x-forwarded-for']?.split(',').pop().trim());
     const out = await match.handler({
       id: path.match(match.re)[1], body, raw, admin, cookies,
       ip: forwarded || req.socket.remoteAddress,

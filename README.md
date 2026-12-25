@@ -34,6 +34,10 @@ Use any host that runs a Node.js app or a Docker container and gives it a **perm
 - Everything lives in the data folder (`/data` in Docker): listings, chats with buyers' phone numbers, pictures and the OpenAI key. Back it up and keep it private.
 - Set `TRUST_PROXY=1` only behind a proxy (the Docker image does this). Run one copy at a time.
 
+### Fly.io
+
+`fly.toml` sets up port 5000, HTTPS and a 1 GB disk at `/data`. Before the first deploy, add a secret named `ADMIN_PASSWORD` so the portal never goes online with the starter password. Keep it at one machine (`fly deploy --ha=false`), because each machine would have its own separate data.
+
 ## Work on it
 
 `npm test` checks the server. `server.js` and `lib/` are the server, `public/` is the site, and `demo/build.sh <folder>` builds the browser-only preview.
