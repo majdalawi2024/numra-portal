@@ -55,7 +55,3 @@ function platePicture(p) {
     ${ai ? '' : platedOn(scene.slot, p, scene.shade)}
     <g transform="translate(132 104) scale(1.8)"><rect x="3" y="9" width="514" height="110" rx="12" opacity=".35"/>${plateArt(p)}</g></svg>`;
 }
-
-// The hero: a full-width car wearing whatever number is typed.
-const heroArt = (p) => `<svg id="car" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMax slice" role="img" aria-label="${esc(t('A car wearing plate {p}', { p: plateLabel(p) }))}">
-  <image href="${HERO.src}" width="1800" height="1000"/>${platedOn(HERO.slot, p, HERO.shade)}</svg>`;

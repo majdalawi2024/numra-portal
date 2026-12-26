@@ -83,7 +83,6 @@ async function enterMember(member) {
 
 const greeting = () => { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon'; };
 
-const line = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ARROW = line('<path d="M5 12h14M13 6l6 6-6 6"/>', 'arrow');
 const HELP_ICONS = { password: line('<circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7 20 3m-4.5 4.5 3 3"/>'), username: line('<rect x="2.5" y="5" width="19" height="14" rx="3"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.6 1.6-2.2 3-2.2s2.5.6 3 2.2M15 10h3.5M15 14h3.5"/>') };
 const helpLink = (what, title, words) => `<a href="#forgot-${what}"><i>${HELP_ICONS[what]}</i><b>${t(title)}</b><span>${t(words)}</span></a>`;

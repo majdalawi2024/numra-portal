@@ -9,11 +9,13 @@ function renderFrame() {
   $('.skip').textContent = t('Skip to content');
   $('#top').innerHTML = `<div class="in"><a class="logo" href="#plates">${logo}</a><nav>${inAdmin
     ? `<a href="#plates">${t('See the shop')}</a>`
-    : [['plates', 'Home'], ['about', 'About us'], ['contact', 'Contact us']].map(([h, n]) => `<a href="#${h}" ${h === (location.hash.slice(1) || 'plates') ? 'aria-current="page"' : ''}>${t(n)}</a>`).join('')}
+    : `<div class="links" id="links">${[['plates', 'Home'], ['about', 'About us'], ['contact', 'Contact us']].map(([h, n]) => `<a href="#${h}" ${h === (location.hash.slice(1) || 'plates') ? 'aria-current="page"' : ''}>${t(n)}</a>`).join('')}<a class="adm" href="#admin">${line('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>')}${t('Admin')}</a></div>`}
     ${inAdmin ? '' : profileMenu()}
-    <button id="lang" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button></nav></div>`;
+    <button id="lang" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>
+    ${inAdmin ? '' : `<button id="burger" aria-label="${t('Menu')}" aria-expanded="false" aria-controls="links">${line('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button>`}</nav></div>`;
   $('#lang').onclick = () => { setLang(lang === 'ar' ? 'en' : 'ar'); route(); };
-  $('#foot').innerHTML = `<div class="in"><strong>${name}</strong><span>${t('Special Palestinian number plates.')}</span><a href="#admin">${t('Admin')}</a>
+  if ($('#burger')) $('#burger').onclick = () => $('#burger').setAttribute('aria-expanded', $('#links').classList.toggle('open'));
+  $('#foot').innerHTML = `<div class="in"><strong>${name}</strong><span>${t('Special Palestinian number plates.')}</span>
     <small>${t('Car in the drawn pictures:')} <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" rel="noopener" target="_blank" dir="ltr">Car Concept, Darmstadt Graphics Group</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>), ${t('modified')}.</small></div>`;
   document.body.classList.toggle('admin', inAdmin);
   document.body.classList.remove('gated');
@@ -57,6 +59,8 @@ async function route() {
   }
 }
 
+document.addEventListener('click', (e) => { if (!e.target.closest('#burger') && $('#links.open')) $('#burger').click(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#links.open')) { $('#burger').click(); $('#burger').focus(); } });
 addEventListener('hashchange', () => { if (dialog.open) dialog.close(); route(); if (location.hash !== '#main') scrollTo(0, 0); });
 
 (async () => {

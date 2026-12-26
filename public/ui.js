@@ -45,6 +45,9 @@ async function busy(button, action, label) {
 }
 
 const dialog = $('#dialog');
+// A line icon on a 24 x 24 grid.
+const line = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
 function openDialog(html, cls = '') {
   dialog.className = cls;
   dialog.innerHTML = `<button class="x" data-close aria-label="${t('Close')}">×</button>${html}`;

@@ -3,7 +3,7 @@ const AR = {
   'Skip to content': 'انتقل إلى المحتوى',
   Numra: 'نمرة',
   // Shop
-  'Plates': 'اللوحات', 'Admin': 'الإدارة', 'See the shop': 'عرض المتجر',
+  'Plates': 'اللوحات', 'Admin': 'الإدارة', 'See the shop': 'عرض المتجر', 'Menu': 'القائمة', 'Stop the drive': 'أوقف الحركة', 'Start the drive': 'شغّل الحركة',
   'The number people remember': 'الرقم الصعب',
   'Type a number and see it on the car.': 'اكتب رقمك وشوفه على السيارة.',
   'Try a number': 'جرّب رقمك',

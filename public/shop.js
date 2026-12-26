@@ -33,13 +33,16 @@ function heroPlate() {
 }
 
 function renderShop() {
+  let still = calm() || keep.get('numra-still') === '1';
   const letters = [...new Set(state.plates.map((p) => p.code).filter(Boolean))].sort();
   if (!letters.includes(filters.letter)) filters.letter = '';
   $('#main').innerHTML = `
-    <section class="hero"><div id="carbox"></div>
-      <div class="pitch"><h1>${t('The number people remember')}</h1><p>${t('Type a number and see it on the car.')}</p>
+    <section class="drive ${still ? 'still' : ''}"><div class="road"><canvas id="road" aria-hidden="true"></canvas><div id="carbox">${driveArt(heroPlate())}</div></div>
+      <div class="top">${nameSign()}<h1>${t('The number people remember')}</h1></div>
+      <div class="pitch"><label for="q">${t('Type a number and see it on the car.')}</label>
         <input id="q" dir="ltr" type="search" autocomplete="off" maxlength="10" placeholder="90999 H" aria-label="${t('Try a number')}" value="${esc(filters.q)}">
         <a id="found" role="status" href="#main"></a></div>
+      <button id="motion" aria-pressed="${still}">${line('<path d="M9 5v14M15 5v14"/>', 'pause')}${line('<path d="m8 5 11 7-11 7z"/>', 'play')}<span>${t(still ? 'Start the drive' : 'Stop the drive')}</span></button>
     </section>
     <section class="spot" id="spot">${spotlight()}</section>
     <section class="shelf" id="shelf"><div class="in">
@@ -59,18 +62,26 @@ function renderShop() {
     el.value = filters[k];
     el.onchange = () => { filters[k] = el.value; renderGrid(); };
   }
-  $('#q').oninput = (e) => { filters.q = e.target.value; renderHero(); renderGrid(); };
+  $('#q').oninput = (e) => { filters.q = e.target.value; renderHero(); renderGrid(); drive.boost(); };
   $('#q').onkeydown = (e) => { if (e.key === 'Enter') { e.target.blur(); $('#shelf').scrollIntoView(); } };
   $('#found').onclick = (e) => { e.preventDefault(); if (shownPlates().some((p) => !p.sold)) $('#shelf').scrollIntoView(); else goToWish(); };
-  renderHero();
+  const drive = startDrive($('#road'), $('#carbox'), state.plates.filter((p) => !p.sold), still);
+  $('#motion').onclick = (e) => {
+    still = !still;
+    keep.set('numra-still', still ? '1' : null);
+    drive.still(still);
+    $('.drive').classList.toggle('still', still);
+    e.currentTarget.setAttribute('aria-pressed', still);
+    $('#motion span').textContent = t(still ? 'Start the drive' : 'Stop the drive');
+  };
   renderGrid();
 }
 
 function renderHero() {
   const p = heroPlate();
   const car = $('#car');
-  if (!car) $('#carbox').innerHTML = heroArt(p);
-  else { car.lastElementChild.outerHTML = platedOn(HERO.slot, p, HERO.shade); car.setAttribute('aria-label', t('A car wearing plate {p}', { p: plateLabel(p) })); }
+  $('#car-plate').innerHTML = drivePlate(p);
+  car.setAttribute('aria-label', t('A car wearing plate {p}', { p: plateLabel(p) }));
 }
 
 function renderGrid() {
