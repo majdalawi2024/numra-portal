@@ -24,6 +24,9 @@ function eventText(e) {
     case 'depositReturned': return t('Your security deposit was given back. To bid again, pay it and add the new proof.');
     case 'depositHeld': return t('Your security deposit is in your account.');
     case 'stopped': return t('The auction was stopped.');
+    case 'newsDrop': return t('The price of a plate you saved dropped to {a}.', { a });
+    case 'newsSoon': return t('A plate you saved is going on auction. Bidding starts {d}.', { d: when(e.startsAt) });
+    case 'newsOpen': return t('Bidding is open for a plate you saved.');
     default: return '';
   }
 }
@@ -166,7 +169,7 @@ function lot(a) {
   return `${open ? clockBox(a) : ''}${bidLine(a)}${act}
     ${a.bids.length ? `<ol class="bids">${a.bids.map((b) => `<li class="${b.mine ? 'mine' : ''}"><span>${b.mine ? t('You') : t('Bidder {n}', { n: b.who })}</span><b>${esc(money(b.amount))}</b><time>${esc(when(b.at))}</time></li>`).join('')}</ol>` : ''}
     ${open ? `<p class="hint">${esc(t('Starts {a}, ends {b}', { a: when(a.startsAt), b: when(a.endsAt) }))}</p><ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${esc(t('The winner has {d} days to pay and collect the plate.', { d: rulesNow().payDays }))}</li>${rulesNow().extendMinutes ? `<li>${t('A bid in the last {n} minutes adds {n} minutes.', { n: rulesNow().extendMinutes })}</li>` : ''}<li><a href="#terms">${t('Read the auction terms')}</a></li></ul>` : ''}
-    <div class="row"><button class="btn quiet" data-chat="${p.id}">${t('Ask a question')}</button><button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>`;
+    <div class="row"><button class="btn quiet" data-chat="${p.id}">${t('Ask a question')}</button>${favButton(p, true)}<button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>`;
 }
 
 let lotKey = '';
@@ -197,7 +200,7 @@ async function refreshAuction() {
 
 document.addEventListener('click', (e) => {
   const s = e.target.closest('[data-share]'), o = e.target.closest('[data-make-offer]');
-  if (s) openShare([...(location.hash.startsWith('#admin') ? desk.plates : state.plates)].find((p) => p.id === +s.dataset.share));
+  if (s) openShare([...(location.hash.startsWith('#admin') ? desk.plates : state.plates)].find((p) => p.id === +s.dataset.share), s.dataset.shape);
   if (o) makeOffer(state.plates.find((p) => p.id === +o.dataset.makeOffer));
   if (e.target.closest('[data-wish]')) { if ($('#wish')) goToWish(); else location.hash = 'plates'; }
 });

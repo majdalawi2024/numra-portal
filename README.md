@@ -57,3 +57,10 @@ The car pictures were rendered from [Car Concept](https://github.com/KhronosGrou
 Everything lives in the `data` folder (`/data` on Fly.io), never in the code. Before a new version opens the database, and once a day, Numra saves a checked copy in `data/backups` and keeps the last 14. In **Settings > Your data** you can download everything as one zip.
 
 To restore: stop Numra, keep the current `data` folder aside, unzip the download into a new, empty `data` folder, and start Numra. To go back to an automatic copy instead, delete `noor.db`, `noor.db-wal` and `noor.db-shm` from `data`, then copy the chosen file from `data/backups` there as `noor.db`.
+
+## Alerts, favorites and shared links
+
+- **Alerts** use Web Push. They need the site to run on HTTPS (or localhost). On iPhone, people first add Numra to the Home Screen. The keys are made on first use and kept in the database.
+- **Shared links** look like `/?plate=12`. The admin's browser draws the picture WhatsApp shows, the first time the admin opens the dashboard or Plates after a plate is added.
+- **What people want** keeps only totals per day for 180 days, nothing about the visitor.
+- An auction that starts later is announced to people who saved the plate when it is planned, and again when it opens. If the server sleeps while nobody visits, the second message waits until it wakes.

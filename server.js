@@ -8,6 +8,8 @@ import { openDb, getSetting, setSetting, setLogin, checkUsername, checkPassword,
 import { paintScene } from './lib/ai.js';
 import { addMarket } from './lib/market.js';
 import { addMembers } from './lib/members.js';
+import { addAlerts } from './lib/alerts.js';
+import { addInterest } from './lib/interest.js';
 import { autoBackup, listBackups, onOwnDisk, sendZip } from './lib/backup.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -16,7 +18,7 @@ const STYLES = ['green', 'black'];
 const SCENES = ['garage', 'fog', 'night', 'studio', 'sunset', 'day'];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json',
 };
 // Shown on the About us and Contact us pages, with the longest each may be.
 const PAGE_TEXT = { aboutEn: 3000, aboutAr: 3000, phone: 30, whatsapp: 30, email: 120, address: 200, tiktok: 200 };
@@ -67,7 +69,7 @@ async function readBody(req, max) {
   return Buffer.concat(chunks);
 }
 
-export function createApp({ dataDir, trustProxy = false, send }) {
+export function createApp({ dataDir, trustProxy = false, send, deliver }) {
   autoBackup(dataDir);
   const db = openDb(dataDir);
   const get = (sql, ...a) => db.prepare(sql).get(...a);
@@ -89,12 +91,15 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   }
 
   const aiKey = () => process.env.OPENAI_API_KEY || getSetting(db, 'openaiKey');
+  // Changes when the plate or its picture does, so an old picture is never shown with a link.
+  const cardKey = (p) => sha(['1', p.number, p.code, p.style, p.picture, p.scene, p.image].join('|')).slice(0, 16);
   const label = (p) => [p.number, p.code].filter(Boolean).join(' ');
   const adminPlate = (p) => ({
     id: p.id, code: p.code, number: p.number, note: p.note, style: p.style, picture: p.picture,
     scene: p.scene, image: p.image, price: p.price, showPrice: !!p.show_price, visible: !!p.visible,
     sold: p.sold_at != null, soldAt: p.sold_at, soldPrice: p.sold_price, createdAt: p.created_at,
   });
+  const deskPlate = (p) => withDeal({ ...adminPlate(p), noCard: !interest.cardOf(p) });
   const withDeal = (p) => ({ ...p, auction: market.auctionState(p.id), reserved: !p.sold && !!market.deal(p.id) });
   // What buyers may see: a hidden price, or what a plate sold for, never leaves the server.
   const publicPlate = (p) => {
@@ -116,6 +121,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   const config = () => ({
     shopName: getSetting(db, 'shopName'), currency: getSetting(db, 'currency'),
     ...Object.fromEntries(Object.keys(PAGE_TEXT).map((k) => [k, getSetting(db, k) ?? ''])),
+    worth: getSetting(db, 'worth') !== 'off',
     auction: { ...members.rules(), docsOpen: members.docsOpen() },
   });
 
@@ -153,7 +159,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   }
 
   async function dropImage(image) {
-    if (image && UPLOAD.test(image) && !get('SELECT 1 FROM plates WHERE image = ?', image)) {
+    if (image && UPLOAD.test(image) && !get('SELECT 1 FROM plates WHERE image = ? UNION SELECT 1 FROM cards WHERE image = ?', image, image)) {
       await unlink(join(dataDir, image)).catch(() => {});
     }
   }
@@ -180,6 +186,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
       'INSERT INTO messages (buyer_id, sender, body, plate_id, plate_label, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       buyerId, sender, body, plate?.id ?? null, plate ? label(plate) : null, Date.now());
     run(`UPDATE buyers SET ${sender}_seen = ? WHERE id = ?`, lastInsertRowid, buyerId);
+    alerts.message(lastInsertRowid);
     return message(get('SELECT * FROM messages WHERE id = ?', lastInsertRowid));
   }
 
@@ -193,9 +200,11 @@ export function createApp({ dataDir, trustProxy = false, send }) {
       outbid: 'Someone bid more than you.', won: `You won the auction with ${amount}.`, stopped: 'The auction was stopped.', over: `The auction ended at ${amount}.`,
       lapsed: 'The time to pay is over. The plate and the security deposit are lost.', memberApproved: 'Your account is approved. You can bid in the auction now.',
       memberRefused: `Your account was not approved. ${event.reason ?? ''}`.trim(), depositReturned: 'Your security deposit was given back.', depositHeld: 'We are holding your security deposit.',
+      newsDrop: `A plate you saved now costs ${amount}.`, newsSoon: 'A plate you saved is going on auction.', newsOpen: 'Bidding is open for a plate you saved.',
     }[event.type];
-    run('INSERT INTO messages (buyer_id, sender, body, plate_id, plate_label, event, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    const { lastInsertRowid } = run('INSERT INTO messages (buyer_id, sender, body, plate_id, plate_label, event, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       buyerId, sender, body, plate?.id ?? null, plate ? label(plate) : null, JSON.stringify(event), Date.now());
+    alerts.message(lastInsertRowid);
   }
 
   const thread = (id) => all('SELECT * FROM (SELECT * FROM messages WHERE buyer_id = ? ORDER BY id DESC LIMIT 300) ORDER BY id', id).map(message);
@@ -204,8 +213,10 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   const routes = [];
   const route = (method, path, handler, opts = {}) =>
     routes.push({ method, re: new RegExp(`^${path.replace(/:id/g, '(\\d+)')}$`), handler, ...opts });
-  const members = addMembers({ db, dataDir, route, get, all, run, tx, fail, text, limit, phoneNumber, notify, fileType, imageType, send });
-  const market = addMarket({ members, route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
+  const alerts = addAlerts({ db, route, get, all, run, fail, limit, deliver });
+  const members = addMembers({ alerts, db, dataDir, route, get, all, run, tx, fail, text, limit, phoneNumber, notify, fileType, imageType, send });
+  const interest = addInterest({ route, get, all, run, tx, fail, limit, plateOr404, notify, saveImage, dropFile: dropImage, cardKey });
+  const market = addMarket({ alerts, interest, members, route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
 
   route('GET', '/api/config', () => config());
   route('GET', '/api/plates', () =>
@@ -266,25 +277,28 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   });
 
   const A = { admin: true };
-  route('GET', '/api/admin/plates', () => all('SELECT * FROM plates ORDER BY id DESC').map((p) => withDeal(adminPlate(p))), A);
+  route('GET', '/api/admin/plates', () => all('SELECT * FROM plates ORDER BY id DESC').map(deskPlate), A);
   route('POST', '/api/admin/plates', ({ body }) => {
     const p = plateInput(body);
     p.created_at = Date.now();
     const keys = Object.keys(p);
     const r = run(`INSERT INTO plates (${keys}) VALUES (${keys.map(() => '?')})`, ...Object.values(p));
-    return withDeal(adminPlate(plateOr404(r.lastInsertRowid)));
+    return deskPlate(plateOr404(r.lastInsertRowid));
   }, A);
   route('PATCH', '/api/admin/plates/:id', async ({ body, id }) => {
     const old = plateOr404(id);
     const p = plateInput(body, old);
     run(`UPDATE plates SET ${Object.keys(p).map((k) => `${k} = ?`)} WHERE id = ?`, ...Object.values(p), old.id);
+    interest.priceChanged(plateOr404(id));
     if (old.image !== p.image) await dropImage(old.image);
-    return withDeal(adminPlate(plateOr404(id)));
+    return deskPlate(plateOr404(id));
   }, A);
   route('DELETE', '/api/admin/plates/:id', async ({ id }) => {
     const old = plateOr404(id);
     if (market.liveAuction(old.id)) fail(409, 'This plate is in the auction. Stop the auction first.');
+    const card = get('SELECT image FROM cards WHERE plate_id = ?', old.id);
     run('DELETE FROM plates WHERE id = ?', old.id);
+    if (card) await dropImage(card.image);
     await dropImage(old.image);
     return { ok: true };
   }, A);
@@ -301,7 +315,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   route('GET', '/api/admin/chats', () => all(`
     SELECT b.id, b.name, b.city, b.kind, m.body, m.event, m.sender, coalesce(m.created_at, b.created_at) AS at,
       (SELECT count(*) FROM messages x WHERE x.buyer_id = b.id AND x.sender = 'buyer' AND x.id > b.admin_seen) AS unread
-    FROM buyers b LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE buyer_id = b.id)
+    FROM buyers b LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE buyer_id = b.id AND coalesce(event, '') NOT LIKE '{"type":"news%')
     ORDER BY at DESC, m.id DESC LIMIT 200`)
     .map((c) => ({ id: c.id, name: c.name, city: c.city, kind: c.kind, last: c.body, lastEvent: c.event && { ...JSON.parse(c.event), by: c.sender }, lastFrom: c.sender, at: c.at, unread: c.unread })), A);
   route('GET', '/api/admin/chats/:id', ({ id }) => {
@@ -342,6 +356,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
       next.tiktok = `@${name}`;
     }
     for (const [k, v] of Object.entries(next)) setSetting(db, k, v);
+    if (typeof body.worth === 'boolean') setSetting(db, 'worth', body.worth ? 'on' : 'off');
     if (body.removeKey === true) setSetting(db, 'openaiKey', '');
     else if (body.openaiKey) setSetting(db, 'openaiKey', text(body.openaiKey, 'OpenAI key', 300));
     return settings();
@@ -358,6 +373,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
     const next = text(body.next, 'New password', 200);
     if (next.length < 10) fail(400, 'Use at least 10 characters for the new password.');
     setLogin(db, username, next);
+    alerts.forgetAdmins();
     return { ok: true };
   }, A);
 
@@ -369,12 +385,28 @@ export function createApp({ dataDir, trustProxy = false, send }) {
     res.end(data);
   }
 
+  // The shop page with a title, text and picture for the link previews of WhatsApp and others.
+  async function servePage(req, res, plateId) {
+    const html = await readFile(join(PUBLIC, 'index.html'), 'utf8');
+    const host = /^[\w.:-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost', site = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`;
+    const p = plateId ? get('SELECT * FROM plates WHERE id = ? AND visible = 1', plateId) : null;
+    const price = !p ? '' : p.sold_at != null ? 'مباع · Sold' : market.liveAuction(p.id) ? 'في المزاد · On auction' : p.show_price && p.price != null ? `${p.price.toLocaleString('en')} ${getSetting(db, 'currency')}` : 'اسأل عن السعر · Ask for price';
+    const card = p && (interest.cardOf(p) ?? (p.picture === 'upload' ? p.image : null));
+    const tags = {
+      'og:type': 'website', 'og:site_name': 'Numra نمرة', 'og:url': p ? `${site}/?plate=${p.id}` : `${site}/`, 'og:image': `${site}${card ?? '/share.jpg'}`,
+      'og:title': p ? `${label(p)} · ${price}` : 'Numra نمرة', 'og:description': p ? 'رقم مميز في متجر نمرة. Special number plate at Numra.' : 'أرقام فلسطينية مميزة. Special Palestinian number plates.',
+    };
+    const safe = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+    res.end(html.replace('</head>', () => `${Object.entries(tags).map(([k, v]) => `<meta property="${k}" content="${safe(v)}">`).join('\n')}\n<meta name="twitter:card" content="summary_large_image">\n</head>`));
+  }
+
   async function handle(req, res) {
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('x-frame-options', 'DENY');
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('content-security-policy',
-      "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const url = new URL(req.url, 'http://x');
     const path = decodeURIComponent(url.pathname);
 
@@ -382,7 +414,8 @@ export function createApp({ dataDir, trustProxy = false, send }) {
       if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'Not allowed.');
       if (path === '/admin') { res.writeHead(302, { location: '/#admin' }); return res.end(); }
       if (UPLOAD.test(path)) return serveFile(dataDir, path, res, 'public, max-age=31536000, immutable');
-      return serveFile(PUBLIC, path === '/' ? '/index.html' : path, res, path.startsWith('/fonts/') ? 'public, max-age=31536000' : 'no-cache');
+      if (path === '/' || path === '/index.html') return servePage(req, res, Number(url.searchParams.get('plate')) || 0);
+      return serveFile(PUBLIC, path, res, path.startsWith('/fonts/') ? 'public, max-age=31536000' : 'no-cache');
     }
 
     const match = routes.find((r) => r.method === req.method && r.re.test(path)) ?? fail(404, 'Not found.');
@@ -410,7 +443,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
     const forwarded = trustProxy && (process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : req.headers['x-forwarded-for']?.split(',').pop().trim());
     const member = members.memberOf(cookies.member);
     const out = await match.handler({
-      id: path.match(match.re)[1], body, raw, admin, cookies,
+      id: path.match(match.re)[1], body, origin: `${secure ? 'https' : 'http'}://${req.headers.host}`, raw, admin, cookies,
       ip: forwarded || req.socket.remoteAddress,
       member,
       buyer: member ? get('SELECT * FROM buyers WHERE id = ?', member.buyer_id) : cookies.buyer ? get('SELECT * FROM buyers WHERE token = ?', sha(cookies.buyer)) : undefined,

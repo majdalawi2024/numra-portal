@@ -14,11 +14,10 @@ const driveArt = (p) => `<svg id="car" viewBox="0 0 1070 534" role="img" aria-la
 // The name as a lit sign shaped like a plate: English where the digits go, Arabic where the ف and P go.
 const nameSign = () => `<div class="sign" dir="ltr" role="img" aria-label="Numra نمرة"><span class="en" aria-hidden="true">${[...'NUMRA'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</span><img src="logo.svg" alt="" width="175" height="100"></div>`;
 
-// Runs until the canvas leaves the page. Returns boost(), which speeds the car up for a moment, and still(), which stops or restarts it.
-function startDrive(canvas, car, plates, stopped) {
-  const g = canvas.getContext('2d'), box = canvas.parentElement;
+// The road itself, on any canvas. size() sets it up around a car, step() moves on by some seconds and paint() draws it.
+function nightRoad(g, plates, speed) {
   const CRUISE = 24, FAR = 150, CAR_Z = 6;
-  let W, H, f, camH, horizon, back, speed = stopped ? 0 : 95, target = CRUISE, way = 0, last = 0, clock = 0, steer = 0, aim = 0, seen = true, frame = 0;
+  let W, H, f, camH, horizon, back, carW, target = CRUISE, way = 0, clock = 0, steer = 0, aim = 0;
 
   // Each plate is painted once and then only scaled.
   const boards = plates.slice(0, 8).map((p) => {
@@ -35,17 +34,16 @@ function startDrive(canvas, car, plates, stopped) {
     return c;
   });
 
-  function measure() {
-    const r = box.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 1.5), cw = car.offsetWidth;
-    if (!r.width || !cw) return false;
-    W = r.width; H = r.height;
-    canvas.width = W * k; canvas.height = H * k;
+  // `car` is where the car's picture sits; `k` is how many canvas pixels make one unit.
+  function size(w, h, k, car) {
+    W = w; H = h; carW = car.width;
+    g.canvas.width = W * k; g.canvas.height = H * k;
     g.setTransform(k, 0, 0, k, 0, 0);
     // The road is drawn for a camera 1.25 m up, 6 m behind a car 2.1 m wide, so the wheels sit on it.
-    f = (CAR_Z * cw) / 2.1; camH = 1.25;
-    horizon = car.offsetTop + car.offsetHeight * 0.987 - (camH * f) / CAR_Z;
+    f = (CAR_Z * carW) / 2.1; camH = 1.25;
+    horizon = car.top + car.height * 0.987 - (camH * f) / CAR_Z;
     back = document.createElement('canvas');
-    back.width = canvas.width; back.height = canvas.height;
+    back.width = g.canvas.width; back.height = g.canvas.height;
     const b = back.getContext('2d');
     b.scale(k, k);
     const fill = (from, to, stops, y, h) => { const l = b.createLinearGradient(0, from, 0, to); stops.forEach(([at, c]) => l.addColorStop(at, c)); b.fillStyle = l; b.fillRect(0, y, W, h); };
@@ -60,7 +58,6 @@ function startDrive(canvas, car, plates, stopped) {
       b.fillStyle = `rgba(${c},${0.08 + rnd() * 0.3})`; b.beginPath(); b.arc(x, y, q, 0, 7); b.fill();
       b.fillStyle = `rgba(${c},.03)`; b.fillRect(x - q / 2, horizon, q, 20 + rnd() * H * 0.12);
     }
-    return true;
   }
 
   // Where a point of the road lands on screen. The road bends more the farther it goes.
@@ -106,40 +103,58 @@ function startDrive(canvas, car, plates, stopped) {
     // Air rushing past when the car speeds up.
     if (rush > 0.02) each(2.5, 2.4, (z, n) => { const q = Math.abs(Math.sin(n * 91.7)) * 7 + 3; g.globalAlpha = Math.min(0.5, rush) * fade(z); streak(q * (n % 2 ? 1 : -1), Math.abs(Math.sin(n * 37.1)) * 5, z, z + 3 + rush * 8, 0.03, '#dff5e8'); });
     // The tail lights on the road behind the car.
-    const px = W / 2 + ((steer * 0.5 - eye) * f) / CAR_Z, py = Y(0, CAR_Z), r = car.offsetWidth * 0.62, l = g.createRadialGradient(0, 0, 0, 0, 0, r);
+    const px = W / 2 + ((steer * 0.5 - eye) * f) / CAR_Z, py = Y(0, CAR_Z), r = carW * 0.62, l = g.createRadialGradient(0, 0, 0, 0, 0, r);
     l.addColorStop(0, '#ff2a35'); l.addColorStop(1, '#ff2a3500');
     g.save(); g.globalAlpha = 0.3; g.translate(px, py + r * 0.1); g.scale(1, 0.3); g.fillStyle = l; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
   }
 
+  function step(dt) {
+    clock += dt;
+    speed += (target - speed) * Math.min(1, dt * 1.4);
+    target += (CRUISE - target) * Math.min(1, dt * 0.9);
+    way += speed * dt;
+    bend = Math.sin(clock * 0.23) * 0.55 + Math.sin(clock * 0.11) * 0.3;
+    steer += (aim * 1.1 + bend * 0.5 + Math.sin(clock * 0.7) * 0.12 - steer) * Math.min(1, dt * 2.2);
+    eye = steer * 0.55;
+  }
+  return {
+    size, step, paint,
+    // How far the car has moved from its place, and its lean in degrees.
+    pose: () => ({ x: ((steer * 0.5 - eye) * f) / CAR_Z + aim * 14, y: Math.sin(clock * 9) * 0.5 - Math.max(0, speed - CRUISE) * 0.05, turn: bend * 0.9 + aim * 0.5 }),
+    steerTo(v) { aim = v; },
+    boost() { target = Math.min(130, Math.max(target, speed) + 34); },
+    restart() { speed = Math.max(speed, 6); target = CRUISE; },
+  };
+}
+
+// Runs until the canvas leaves the page. Returns boost(), which speeds the car up for a moment, and still(), which stops or restarts it.
+function startDrive(canvas, car, plates, stopped) {
+  const box = canvas.parentElement, road = nightRoad(canvas.getContext('2d'), plates, stopped ? 0 : 95);
+  let last = 0, seen = true, frame = 0;
+  function measure() {
+    const r = box.getBoundingClientRect();
+    if (!r.width || !car.offsetWidth) return false;
+    road.size(r.width, r.height, Math.min(devicePixelRatio || 1, 1.5), { top: car.offsetTop, width: car.offsetWidth, height: car.offsetHeight });
+    return true;
+  }
   function tick(now) {
     frame = 0;
     if (!canvas.isConnected) return stop();
     const dt = Math.min(0.05, (now - (last || now)) / 1000);
     last = now;
-    if (!stopped) {
-      clock += dt;
-      speed += (target - speed) * Math.min(1, dt * 1.4);
-      target += (CRUISE - target) * Math.min(1, dt * 0.9);
-      way += speed * dt;
-      bend = Math.sin(clock * 0.23) * 0.55 + Math.sin(clock * 0.11) * 0.3;
-      steer += (aim * 1.1 + bend * 0.5 + Math.sin(clock * 0.7) * 0.12 - steer) * Math.min(1, dt * 2.2);
-    }
-    eye = steer * 0.55;
-    paint();
-    const x = ((steer * 0.5 - eye) * f) / CAR_Z + aim * 14;
-    car.style.transform = `translate(${x.toFixed(1)}px,${(Math.sin(clock * 9) * 0.5 - Math.max(0, speed - CRUISE) * 0.05).toFixed(2)}px) rotate(${(bend * 0.9 + aim * 0.5).toFixed(2)}deg)`;
+    if (!stopped) road.step(dt);
+    road.paint();
+    const { x, y, turn } = road.pose();
+    car.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(2)}px) rotate(${turn.toFixed(2)}deg)`;
     if (!stopped && seen) go();
   }
   const go = () => { if (!frame) frame = requestAnimationFrame(tick); };
-  const steerTo = (e) => { if (e.pointerType === 'mouse') aim = (e.clientX / innerWidth - 0.5) * 2; };
+  const steerTo = (e) => { if (e.pointerType === 'mouse') road.steerTo((e.clientX / innerWidth - 0.5) * 2); };
   const resize = new ResizeObserver(() => { if (measure()) { last = 0; go(); } });
   const watch = new IntersectionObserver(([e]) => { seen = e.isIntersecting; last = 0; if (seen) go(); });
   function stop() { resize.disconnect(); watch.disconnect(); }
   resize.observe(box); watch.observe(canvas);
   box.parentElement.addEventListener('pointermove', steerTo);
-  box.parentElement.addEventListener('pointerleave', () => { aim = 0; });
-  return {
-    boost() { target = Math.min(130, Math.max(target, speed) + 34); },
-    still(yes) { stopped = yes; last = 0; if (!yes) { speed = Math.max(speed, 6); target = CRUISE; } go(); },
-  };
+  box.parentElement.addEventListener('pointerleave', () => road.steerTo(0));
+  return { boost: road.boost, still(yes) { stopped = yes; last = 0; if (!yes) road.restart(); go(); } };
 }

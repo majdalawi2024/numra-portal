@@ -10,7 +10,7 @@ function renderFrame() {
   $('#top').innerHTML = `<div class="in"><a class="logo" href="#plates">${logo}</a><nav>${inAdmin
     ? `<a href="#plates">${t('See the shop')}</a>`
     : `<div class="links" id="links">${[['plates', 'Home'], ['about', 'About us'], ['contact', 'Contact us']].map(([h, n]) => `<a href="#${h}" ${h === (location.hash.slice(1) || 'plates') ? 'aria-current="page"' : ''}>${t(n)}</a>`).join('')}<a class="adm" href="#admin">${line('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>')}${t('Admin')}</a></div>`}
-    ${inAdmin ? '' : profileMenu()}
+    ${inAdmin ? '' : favLink() + profileMenu()}
     <button id="lang" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>
     ${inAdmin ? '' : `<button id="burger" aria-label="${t('Menu')}" aria-expanded="false" aria-controls="links">${line('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button>`}</nav></div>`;
   $('#lang').onclick = () => { setLang(lang === 'ar' ? 'en' : 'ar'); route(); };
@@ -36,6 +36,7 @@ async function route() {
       await ({ 'admin-plates': renderAdminPlates, 'admin-wants': renderAdminWants, 'admin-chats': renderAdminChats, 'admin-auction': renderAdminAuction, 'admin-members': renderAdminMembers, 'admin-settings': renderAdminSettings }[hash] || renderDashboard)();
     } else {
       if (hash === 'main') return;
+      if (hash === 'chat') { chat.open = true; location.replace('#plates'); return; }
       [state.plates] = await Promise.all([api('GET', '/api/plates'), loadAuction()]);
       lotKey = '';
       if (mine !== turn) return;
@@ -43,6 +44,8 @@ async function route() {
       if (id) renderPlate(+id);
       else if (hash === 'about') renderAbout();
       else if (hash === 'contact') renderContact();
+      else if (hash === 'saved') renderSaved();
+      else if (hash === 'worth') renderWorth();
       else if (hash === 'terms') renderTerms();
       else if (hash === 'member') { if (state.member) renderMember(); else renderSignIn(); }
       else if (hash === 'pay') { if (state.member) renderPay(); else { state.after = 'pay'; renderSignIn(); } }
@@ -64,14 +67,19 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#link
 addEventListener('hashchange', () => { if (dialog.open) dialog.close(); route(); if (location.hash !== '#main') scrollTo(0, 0); });
 
 (async () => {
+  // A shared link names its plate in the address, where the server can see it.
+  const shared = new URLSearchParams(location.search).get('plate');
+  if (/^\d+$/.test(shared ?? '')) history.replaceState(null, '', `${location.pathname}#plate-${shared}`);
   try {
     const [config, me] = await Promise.all([api('GET', '/api/config'), api('GET', '/api/me')]);
     state.config = config;
     state.admin = me.admin;
   } catch { /* route() reports the problem */ }
+  if (state.admin && onPhoneScreen() && !location.hash) history.replaceState(null, '', '#admin');
   await route();
+  if (state.admin) renewAlerts('admin');
   const buyer = () => !location.hash.startsWith('#admin');
-  loadChat().catch(() => {});
+  loadChat().then(() => { if (chat.data.name) renewAlerts('buyer'); }, () => {});
   poll(async () => { if (buyer() && chat.open) await loadChat(); }, 3000, () => true);
   poll(async () => { if (buyer()) await refreshAuction(); }, 2500, () => true);
   poll(async () => { if (buyer() && !chat.open) await loadChat(); }, 15000, () => true);

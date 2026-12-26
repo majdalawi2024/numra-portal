@@ -11,6 +11,7 @@ function renderLogin() {
     e.preventDefault();
     if (!await tryGate($('#login .btn'), () => api('POST', '/api/login', { username: $('#user').value, password: $('#pw').value }))) return;
     state.admin = true;
+    renewAlerts('admin');
     await driveIn();
     route();
   };
@@ -23,7 +24,7 @@ const adminShell = (tab, body) => {
     ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-wants', 'Requests'], ['admin-auction', 'Auction'], ['admin-members', 'Members'], ['admin-settings', 'Settings']].map(([h, n]) =>
       `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t(n)}${h === 'admin-chats' ? `<b id="unread" ${unread ? '' : 'hidden'}>${unread}</b>` : h === 'admin-members' ? `<b id="waiting" ${desk.waiting ? '' : 'hidden'}>${desk.waiting ?? 0}</b>` : ''}</a>`).join('')}
     <button class="btn quiet" id="out">${t('Sign out')}</button></nav>${desk.settings.starterLogin ? `<p class="warn">${t('You are still using the starter password. Change it before the portal goes online.')} <a href="#admin-settings">${t('Change it')}</a></p>` : ''}${body}</div></section>`;
-  $('#out').onclick = () => busy($('#out'), async () => { await api('POST', '/api/logout', {}); state.admin = false; location.hash = 'plates'; });
+  $('#out').onclick = () => busy($('#out'), async () => { if (alertsOn('admin')) await turnOffAlerts('admin', true).catch(() => {}); await api('POST', '/api/logout', {}); state.admin = false; location.hash = 'plates'; });
 };
 
 async function refreshChats() {
@@ -42,6 +43,8 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
 async function renderDashboard() {
   [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
+  drawCards();
+  const people = await whatPeopleWant();
   const age = (p) => (p.sold ? p.soldAt : Date.now()) - p.createdAt;
   const sold = desk.plates.filter((p) => p.sold), listed = desk.plates.filter((p) => !p.sold && p.visible), hidden = desk.plates.filter((p) => !p.sold && !p.visible);
   const worthOf = (p) => (p.sold ? p.soldPrice ?? p.price : p.price);
@@ -63,7 +66,7 @@ async function renderDashboard() {
   const longest = Math.max(...oldest.map(age), 1);
   const rows = [...[...listed, ...hidden].sort((a, b) => age(b) - age(a)), ...sold.sort((a, b) => b.soldAt - a.soldAt)];
 
-  adminShell('admin', `<h1 class="sr">${t('Dashboard')}</h1><dl class="tiles">
+  adminShell('admin', `<h1 class="sr">${t('Dashboard')}</h1>${alertsOn('admin') || window.NoorApi.demo ? '' : alertBox('admin')}<dl class="tiles">
     ${tile('Value of listed plates', money(worth(listed)), notes(hidden.length && t('plus {a} hidden', { a: money(worth(hidden)) }), unpriced(listed)), 'lead')}
     ${tile('Value of sold plates', money(worth(sold)), unpriced(sold), 'won')}
     ${tile('Listed plates', listed.length, hidden.length && t('plus {a} hidden', { a: hidden.length }))}
@@ -74,6 +77,7 @@ async function renderDashboard() {
         <li tabindex="0" data-tip="${esc(`${money(m.total)} · ${t('{a} sold', { a: m.count })}`)}"><div><span>${m.total ? small(m.total) : ''}</span><i style="height:${m.total / top * 100}%"></i></div><b>${esc(m.name)}</b></li>`).join('')}</ul>` : `<p class="none">${t('Your sales will show here once a plate with a price is sold.')}</p>`}</section>
       <section class="chart"><h2>${t('Longest on sale')}</h2>${oldest.length ? `<ul class="bars">${oldest.map((p) => `
         <li tabindex="0" data-tip="${esc(p.price == null ? t('No price set') : money(p.price))}"><b><bdi>${esc(plateLabel(p))}</bdi></b><span><i style="width:${Math.max(age(p) / longest * 100, 1)}%"></i></span><em>${days(age(p))}</em></li>`).join('')}</ul>` : `<p class="none">${t('No plates are on sale right now.')}</p>`}</section></div>
+    ${people}
     <div class="bar"><h2>${t(rows.length ? 'All plates' : 'No plates yet')}</h2><a class="btn" href="#admin-plates">${t(rows.length ? 'Manage plates' : 'List your first plate')}</a></div>
     ${rows.length ? `<table class="ledger"><thead><tr>${['Plate', 'Status', 'Price', 'Listed on', 'Time on sale'].map((h) => `<th scope="col">${t(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((p) => `<tr>
       <th scope="row"><div class="frame">${platePicture(p)}</div><bdi>${esc(plateLabel(p))}</bdi></th><td><span class="state ${p.sold ? 'sold-out' : p.visible ? 'live' : ''}">${t(stateOf(p))}</span></td><td>${worthOf(p) == null ? t('No price set') : esc(money(worthOf(p)))}</td>
@@ -85,6 +89,7 @@ async function renderDashboard() {
 async function renderAdminPlates() {
   [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
   paintAdminPlates();
+  drawCards();
 }
 
 function paintAdminPlates() {
@@ -97,7 +102,7 @@ function paintAdminPlates() {
         <div class="what"><h2><bdi>${esc(plateLabel(p))}</bdi></h2><p>${p.price == null ? t('No price set') : esc(money(p.price)) + (p.showPrice ? '' : ` (${t('price hidden')})`)}</p>${p.auction || p.reserved ? `<p class="state live">${t(stateOf(p))}</p>` : ''}</div>
         <label class="switch"><input type="checkbox" data-set="visible" ${p.visible ? 'checked' : ''}><i></i>${t('Show in shop')}</label>
         <label class="switch"><input type="checkbox" data-set="sold" ${p.sold ? 'checked' : ''}><i></i>${t('Sold')}</label>
-        <div class="row">${p.auction ? `<a class="btn quiet" href="#admin-auction">${t('See the auction')}</a>` : canSell(p) ? `<button class="btn dark" data-to-auction="${p.id}">${t('Put on auction')}</button>` : ''}<button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn quiet" data-edit>${t('Edit')}</button></div>
+        <div class="row">${p.auction ? `<a class="btn quiet" href="#admin-auction">${t('See the auction')}</a>` : canSell(p) ? `<button class="btn dark" data-to-auction="${p.id}">${t('Put on auction')}</button>` : ''}<button class="btn quiet" data-share="${p.id}" data-shape="video">${t('Make video')}</button><button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn quiet" data-edit>${t('Edit')}</button></div>
       </li>`).join('')}</ul>` : `<p class="lead">${t('Add the number, choose a picture and set a price. It appears in the shop as soon as you save it.')}</p>`}`);
   $('#add').onclick = () => editPlate();
   $$('[data-to-auction]').forEach((b) => { b.onclick = () => editAuction(null, +b.dataset.toAuction); });
@@ -301,6 +306,7 @@ async function renderAdminSettings() {
   [desk.settings] = await Promise.all([api('GET', '/api/admin/settings'), refreshChats()]);
   const s = desk.settings, b = await api('GET', '/api/admin/backups').catch(() => null); // Null until the server is restarted after an update.
   adminShell('admin-settings', `<div class="sheets">
+    <section class="sheet"><h1>${t('Alerts on your phone')}</h1>${alertBox('admin')}</section>
     ${b ? backupSheet(b, s.aiNote) : ''}
     <form class="sheet" id="shop-form"><h1>${t('Shop')}</h1>
       <label>${t('Shop name')}<input id="s-name" maxlength="40" required value="${esc(s.shopName)}"></label>
@@ -314,6 +320,7 @@ async function renderAdminSettings() {
       <h2>${t('About us')}</h2><p class="hint">${t('Leave empty to show Noor’s story.')}</p>
       <label>${t('English text')}<textarea id="s-aboutEn" dir="ltr" rows="4" maxlength="3000">${esc(s.aboutEn)}</textarea></label>
       <label>${t('Arabic text')}<textarea id="s-aboutAr" dir="rtl" rows="4" maxlength="3000">${esc(s.aboutAr)}</textarea></label>
+      <label class="switch"><input type="checkbox" id="s-worth" ${s.worth === false ? '' : 'checked'}><i></i>${t('Show “What’s my number worth?” to visitors')}</label>
       <h2>${t('AI pictures')}</h2>
       <p class="hint">${esc(t(s.aiNote || (s.aiFromServer ? 'On. The key is set on the server.' : s.aiReady ? 'On. Your key is saved and never shown again.' : 'Off. Paste an OpenAI API key to switch them on. OpenAI charges your account for each picture.')))}</p>
       ${s.aiFromServer || s.aiNote ? '' : `<label>${t(s.aiReady ? 'Replace the key' : 'OpenAI API key')}<input id="s-key" type="password" autocomplete="off" maxlength="300"></label>`}
@@ -326,7 +333,7 @@ async function renderAdminSettings() {
   renderAuctionSettings($('.sheets')).catch((e) => toast(t(e.message)));
   const save = (extra) => busy($('#shop-form .btn'), async () => {
     await api('PUT', '/api/admin/settings', { shopName: $('#s-name').value, currency: $('#s-cur').value,
-      ...Object.fromEntries(['phone', 'whatsapp', 'email', 'tiktok', 'address', 'aboutEn', 'aboutAr'].map((k) => [k, $(`#s-${k}`).value])), openaiKey: $('#s-key')?.value, ...extra });
+      ...Object.fromEntries(['phone', 'whatsapp', 'email', 'tiktok', 'address', 'aboutEn', 'aboutAr'].map((k) => [k, $(`#s-${k}`).value])), worth: $('#s-worth').checked, openaiKey: $('#s-key')?.value, ...extra });
     state.config = await api('GET', '/api/config');
     renderFrame();
     toast(t('Settings saved'));

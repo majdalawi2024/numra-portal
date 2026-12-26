@@ -1,14 +1,14 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-8', now = Date.now();
+  const KEY = 'numra-demo-9', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
-    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '', auction: { depositAmount: 1000, payDays: 14, extendMinutes: 2, depositInfo: '', termsEn: '', termsAr: '', docsOpen: true } }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [], offers: [], wants: [{ id: 1, number: '777', code: '', budget: 25000, toldPlate: null, who: 'Lina', city: 'Nablus' }],
+    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '', worth: true, auction: { depositAmount: 1000, payDays: 14, extendMinutes: 2, depositInfo: '', termsEn: '', termsAr: '', docsOpen: true } }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [], offers: [], wants: [{ id: 1, number: '777', code: '', budget: 25000, toldPlate: null, who: 'Lina', city: 'Nablus' }],
     auctions: [{ id: 1, plateId: 13, startPrice: 20000, step: 500, startsAt: now - 30 * 36e5, endsAt: now + 2.2 * 864e5, terms: '', status: 'live', bids: [[1, 20000, 30], [2, 21000, 22], [1, 22500, 9], [3, 23000, 2]].map(([who, amount, h], i) => ({ id: i + 1, who, amount, at: now - h * 36e5 })) },
       { id: 3, plateId: 11, startPrice: 12000, step: 500, startsAt: now + 3 * 864e5, endsAt: now + 10 * 864e5, terms: '', status: 'live', bids: [] },
       { id: 2, plateId: 5, startPrice: 15000, step: 500, startsAt: now - 12 * 864e5, endsAt: now - 5 * 864e5, payBy: now + 9 * 864e5, terms: '', status: 'ended', finalPrice: 21500, winnerId: 102, bids: [{ id: 1, who: 1, amount: 21000, at: now - 5.1 * 864e5 }, { id: 2, who: 2, amount: 21500, at: now - 5.05 * 864e5 }] }],
-    member: null, signedIn: false,
+    member: null, signedIn: false, favs: [], seen30: { 13: 412, 12: 288, 9: 231, 11: 140, 8: 96, 7: 61 }, typed30: { 777: 94, 1995: 71, 90999: 52, 2000: 38, 313: 27, 88: 19 },
     people: [['Lina', 'Example', 'lina77', 'Nablus', 'approved', 'held'], ['Omar', 'Example', 'omar_x', 'Ramallah', 'approved', 'held'], ['Sami', 'Example', 'sami9', 'Hebron', 'approved', 'held'], ['Rana', 'Example', 'rana55', 'Jenin', 'pending', 'none']].map(([firstName, lastName, username, city, status, deposit], i) => ({ id: 101 + i, buyerId: 101 + i, firstName, lastName, username, city, status, deposit, email: `${username}@example.com`, address: 'Main Street 1', mobile: '0590000000', phone: '', reason: '', hasId: true, hasDeposit: true, depositAmount: deposit === 'held' ? 1000 : null, help: i === 2 ? 'password' : '', createdAt: now - (3 + i) * 864e5, termsAt: now - (3 + i) * 864e5 })),
     plates: [P(13, '77777', 'H', 'garage', null, ago(1)), P(12, '90999', 'H', 'garage', 24000, ago(3)), P(11, '22422', 'H', 'fog', 18000, ago(6)), P(10, '33733', 'M', 'night', 21000, ago(9)), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false, ...ago(12) }),
       P(8, '11118', 'H', 'studio', 16500, ago(17)), P(7, '22292', 'A', 'day', 15000, ago(20)), P(6, '99993', 'H', 'fog', 17500, ago(26, 4)), P(5, '70777', 'H', 'garage', 22000, ago(31)),
@@ -115,7 +115,7 @@
       case 'GET /api/admin/wants': return db.wants.map((w) => ({ at: now, ...w, buyerId: 1, name: w.who ?? db.name, city: w.city ?? db.city, matches: db.plates.filter((p) => wantFits(w, p)).map((p) => p.id) }));
       case 'POST /api/admin/wants/:id/tell': { const w = db.wants.find((x) => x.id === id); w.toldPlate = b.plateId; if (!w.who) step('admin', { type: 'match' }, b.plateId); return {}; }
       case 'GET /api/admin/auctions': return [...db.auctions].sort((a, b) => (b.status === 'live') - (a.status === 'live')).map(deskAuction);
-      case 'POST /api/admin/auctions': { free(b.plateId); const a = { id: db.next++, plateId: b.plateId, ...checkAuction(b), status: 'live', bids: [] }; db.auctions.unshift(a); return deskAuction(a); }
+      case 'POST /api/admin/auctions': { free(b.plateId); const a = { id: db.next++, plateId: b.plateId, ...checkAuction(b), status: 'live', bids: [] }; db.auctions.unshift(a); if (db.name && db.favs.includes(a.plateId)) step('admin', soon(a) ? { type: 'newsSoon', startsAt: a.startsAt } : { type: 'newsOpen' }, a.plateId); return deskAuction(a); }
       case 'PUT /api/admin/auctions/:id': { const a = open(id); if (soon(a)) Object.assign(a, checkAuction(b)); else if (b.endsAt >= a.endsAt) a.endsAt = b.endsAt; else no('Bidding is open, so the end can only move later.'); return deskAuction(a); }
       case 'POST /api/admin/auctions/:id/cancel': { const a = db.auctions.find((x) => x.id === id); if (a.status === 'live' && a.bids.some((x) => x.who === 'me')) step('admin', { type: 'stopped' }, a.plateId); a.status = 'cancelled'; return {}; }
       case 'POST /api/admin/auctions/:id/bidder': { const a = open(id); if (b.buyerId === 1) { a.out = b.status !== 'approved'; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
@@ -152,6 +152,15 @@
       case 'GET /api/admin/auction-settings': return { ...await answer('GET', '/api/member/payment'), ...db.config.auction };
       case 'PUT /api/admin/auction-settings': for (const [k, v] of Object.entries(b)) { if (/^(bank|wallet)/.test(k)) (db.payment ??= {})[k] = v; else db.config.auction[k] = v; } return db.config.auction;
       case 'GET /api/config': return db.config;
+      case 'GET /api/favs': return db.name ? db.favs : [];
+      case 'PUT /api/favs/:id': db.favs = [...new Set([...db.favs, id])]; return {};
+      case 'DELETE /api/favs/:id': db.favs = db.favs.filter((x) => x !== id); return {};
+      case 'POST /api/seen': db.seen30[b.plateId] = (db.seen30[b.plateId] ?? 0) + 1; return {};
+      case 'POST /api/searched': db.typed30[b.q] = (db.typed30[b.q] ?? 0) + 1; return {};
+      case 'GET /api/admin/insights': {
+        const top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 6);
+        return { views: top(db.seen30).map(([k, n]) => ({ plateId: +k, n, saves: Math.round(n / 23) + db.favs.includes(+k) })), searches: top(db.typed30).map(([q, n]) => ({ q, n, listed: db.plates.some((p) => p.visible && !p.sold && (p.number + p.code).includes(q)) })) };
+      }
       case 'GET /api/me': return { admin: db.admin };
       case 'POST /api/login': if (b.username.trim().toLowerCase() !== 'admin' || b.password !== 'admin') no('Wrong username or password.'); db.admin = true; return {};
       case 'POST /api/logout': db.admin = false; return {};
@@ -162,7 +171,7 @@
       case 'POST /api/chat/seen': db.seen.buyer = lastId(); return {};
       case 'GET /api/admin/plates': return db.plates.map(withDeal);
       case 'POST /api/admin/plates': { const p = check({ ...b, createdAt: Date.now() }); p.id = db.next++; db.plates.unshift(p); return p; }
-      case 'PATCH /api/admin/plates/:id': { const i = db.plates.findIndex((p) => p.id === id); return db.plates[i] = check(b, db.plates[i]); }
+      case 'PATCH /api/admin/plates/:id': { const i = db.plates.findIndex((p) => p.id === id), was = db.plates[i], p = db.plates[i] = check(b, was); if (db.name && db.favs.includes(id) && was.showPrice && p.showPrice && p.visible && !p.sold && p.price != null && p.price < was.price) step('admin', { type: 'newsDrop', amount: p.price }, id); return p; }
       case 'DELETE /api/admin/plates/:id': db.plates = db.plates.filter((p) => p.id !== id); return {};
       case 'POST /api/admin/upload': return { image: await asUrl(b) };
       case 'GET /api/admin/chats': { const m = db.messages.at(-1); return db.name ? [{ id: 1, name: db.name, city: db.city, kind: db.kind, last: m?.body, lastEvent: m?.event && { ...m.event, by: m.from }, lastFrom: m?.from, at: m?.at, unread: unread('admin') }] : []; }

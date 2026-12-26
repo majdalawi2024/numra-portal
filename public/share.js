@@ -2,7 +2,8 @@
 const CARD = { story: [1080, 1920], square: [1080, 1080] };
 // A link made on the owner's own computer would not open for anyone else.
 const onlineShop = () => !window.NoorApi.demo && location.protocol === 'https:';
-const plateLink = (p) => `${location.origin}${location.pathname}#plate-${p.id}`;
+// The server puts the plate's picture and price in this address for link previews.
+const plateLink = (p) => `${location.origin}/?plate=${p.id}`;
 
 function loadPicture(src) {
   return new Promise((ok, no) => {
@@ -69,28 +70,79 @@ async function shareCard(p, shape) {
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
 }
 
-function openShare(p) {
+// The picture WhatsApp shows with a link: the listing's own picture, 1200 x 630. It has no price, because prices change.
+async function linkCard(p) {
+  const photo = p.picture === 'upload' && p.image, ai = p.picture === 'ai' && p.image, scene = SCENES[p.scene] || SCENES.garage;
+  const [pic] = await Promise.all([loadPicture(photo || ai || scene.src), document.fonts.load('700 90px Overpass', '9'), document.fonts.load('700 60px Alexandria', 'ف')]);
+  const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 630 }), g = c.getContext('2d');
+  const h = photo ? 630 : 800, k = Math.max(1200 / pic.width, h / pic.height), w = pic.width * k, high = pic.height * k;
+  g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, 1200, 630);
+  if (!photo) g.translate(0, -70);
+  g.drawImage(pic, (1200 - w) / 2, (h - high) / 2, w, high);
+  if (!photo) {
+    if (!ai) {
+      const [a, b, , d] = scene.slot;
+      g.save(); g.transform((b[0] - a[0]) / 520, (b[1] - a[1]) / 520, (d[0] - a[0]) / 110, (d[1] - a[1]) / 110, a[0], a[1]); drawPlate(g, p, scene.shade); g.restore();
+    }
+    g.save(); g.translate(132, 104); g.scale(1.8, 1.8); g.fillStyle = '#0006'; g.beginPath(); g.roundRect(3, 9, 514, 110, 12); g.fill(); drawPlate(g, p); g.restore();
+  }
+  return new Promise((ok) => { c.toBlob(ok, 'image/jpeg', 0.84); });
+}
+
+// Draws the missing link pictures one by one while the admin area is open.
+let drawingCards = false;
+async function drawCards() {
+  if (drawingCards || window.NoorApi.demo) return;
+  drawingCards = true;
+  try {
+    for (const p of desk.plates.filter((x) => x.noCard)) {
+      if (!state.admin) return;
+      await api('POST', `/api/admin/plates/${p.id}/card`, await linkCard(p));
+      p.noCard = false;
+    }
+  } catch { /* tried again the next time the plates are opened */ } finally { drawingCards = false; }
+}
+
+function openShare(p, first = 'story') {
   const words = `${t('Number plate {p}', { p: plateLabel(p) })}${p.sold || p.price == null || p.showPrice === false ? '' : `, ${money(p.price)}`}`;
-  openDialog(`<h2>${t('Share {p}', { p: esc(plateLabel(p)) })}</h2><div class="share"><div class="shot-card" id="card"><p>${t('Making your picture…')}</p></div><div class="fields">
-    <fieldset class="seg two"><legend class="sr">${t('Shape')}</legend>${[['story', 'TikTok and stories'], ['square', 'WhatsApp and posts']].map(([v, n], i) => `<label><input type="radio" name="shape" value="${v}" ${i ? '' : 'checked'}><span>${t(n)}</span></label>`).join('')}</fieldset>
-    <button class="btn dark" id="sh-go" hidden>${t('Share picture')}</button><a class="btn" id="sh-save" hidden>${t('Save picture')}</a>
+  openDialog(`<h2>${t('Share {p}', { p: esc(plateLabel(p)) })}</h2><div class="share"><div class="shot-card" id="card"></div><div class="fields">
+    <fieldset class="seg"><legend class="sr">${t('Shape')}</legend>${[['video', 'TikTok video'], ['story', 'Story picture'], ['square', 'Post picture']].map(([v, n]) => `<label><input type="radio" name="shape" value="${v}" ${v === first ? 'checked' : ''}><span>${t(n)}</span></label>`).join('')}</fieldset>
+    <p class="hint" id="sh-note"></p>
+    <button class="btn dark" id="sh-go" hidden></button><a class="btn" id="sh-save" hidden></a><button class="btn quiet" id="sh-again" hidden>${t('Make it again')}</button>
     ${onlineShop() ? `<a class="btn quiet" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${words}\n${plateLink(p)}`)}">${t('Send link on WhatsApp')}</a><button class="btn quiet" id="sh-copy">${t('Copy link')}</button>`
     : `<p class="hint">${t('Share from the live shop to add its address and a link buyers can open.')}</p>`}</div></div>`, 'wide');
+  let turn = 0, made = null;
   const draw = async () => {
-    const shape = $('[name=shape]:checked').value;
+    const mine = ++turn, shape = $('[name=shape]:checked').value, film = shape === 'video';
+    const alive = () => mine === turn && dialog.open && !!$('#card');
+    if (made) URL.revokeObjectURL(made);
+    made = null;
+    for (const id of ['sh-go', 'sh-save', 'sh-again']) $(`#${id}`).hidden = true;
+    $('#sh-note').textContent = film ? t('Making your video. It takes about 10 seconds. Keep this page open.') : '';
+    $('#card').innerHTML = film ? `<canvas width="1080" height="1920" role="img" aria-label="${esc(words)}"></canvas>` : `<p>${t('Making your picture…')}</p>`;
     try {
-      const blob = await shareCard(p, shape);
-      if (!$('#card') || $('[name=shape]:checked').value !== shape) return;
-      const url = URL.createObjectURL(blob), name = `numra-${p.number}${p.code}.jpg`.replace(/\s/g, '');
-      $('#card').innerHTML = `<img src="${url}" alt="${esc(words)}">`;
-      Object.assign($('#sh-save'), { href: url, download: name, hidden: false });
-      const file = new File([blob], name, { type: 'image/jpeg' });
+      const file = film ? await recordFilm($('#card canvas'), p, alive)
+        : new File([await shareCard(p, shape)], `numra-${p.number}${p.code}.jpg`.replace(/\s/g, ''), { type: 'image/jpeg' });
+      if (!file || !alive()) return;
+      made = URL.createObjectURL(file);
+      $('#card').innerHTML = film ? `<video src="${made}" controls autoplay loop muted playsinline aria-label="${esc(words)}"></video>` : `<img src="${made}" alt="${esc(words)}">`;
+      $('#sh-note').textContent = !film ? '' : t(file.type === 'video/mp4' ? 'Your video is ready. It has no sound, so add a song in TikTok.' : 'Your video is ready, without sound. This browser saves it as WebM, which some phones can’t open. Use Chrome or Safari for MP4.');
+      Object.assign($('#sh-save'), { href: made, download: file.name, hidden: false, textContent: t(film ? 'Save video' : 'Save picture') });
+      $('#sh-again').hidden = !film;
       const go = $('#sh-go');
       go.hidden = !navigator.canShare?.({ files: [file] });
-      go.onclick = () => navigator.share({ files: [file], text: onlineShop() ? `${words}\n${plateLink(p)}` : words }).catch((e) => { if (e.name !== 'AbortError') toast(t('Sharing didn’t work. Save the picture instead.')); });
-    } catch (e) { if ($('#card')) $('#card').innerHTML = `<p>${esc(t(e.message))}</p>`; }
+      go.textContent = t(film ? 'Share video' : 'Share picture');
+      go.onclick = () => navigator.share({ files: [file], text: onlineShop() ? `${words}\n${plateLink(p)}` : words }).catch((e) => { if (e.name !== 'AbortError') toast(t('Sharing didn’t work. Save it instead.')); });
+    } catch (e) {
+      if (!alive()) return;
+      $('#sh-note').textContent = '';
+      $('#card').innerHTML = `<p>${esc(t(e.message))}</p>`;
+      $('#sh-again').hidden = !film || !filmType();
+    }
   };
+  dialog.addEventListener('close', () => { turn++; if (made) URL.revokeObjectURL(made); }, { once: true });
   $$('[name=shape]').forEach((r) => { r.onchange = draw; });
+  $('#sh-again').onclick = draw;
   if ($('#sh-copy')) $('#sh-copy').onclick = () => navigator.clipboard.writeText(plateLink(p)).then(() => toast(t('Link copied')), () => toast(plateLink(p)));
   draw();
 }
