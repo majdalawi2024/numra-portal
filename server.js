@@ -8,6 +8,7 @@ import { openDb, getSetting, setSetting, setLogin, checkUsername, checkPassword,
 import { paintScene } from './lib/ai.js';
 import { addMarket } from './lib/market.js';
 import { addMembers } from './lib/members.js';
+import { autoBackup, listBackups, onOwnDisk, sendZip } from './lib/backup.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const DAY = 86_400_000;
@@ -67,6 +68,7 @@ async function readBody(req, max) {
 }
 
 export function createApp({ dataDir, trustProxy = false, send }) {
+  autoBackup(dataDir);
   const db = openDb(dataDir);
   const get = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -344,6 +346,11 @@ export function createApp({ dataDir, trustProxy = false, send }) {
     else if (body.openaiKey) setSetting(db, 'openaiKey', text(body.openaiKey, 'OpenAI key', 300));
     return settings();
   }, A);
+  route('GET', '/api/admin/backups', () => {
+    const list = listBackups(dataDir), count = (table) => get(`SELECT count(*) AS n FROM ${table}`).n;
+    return { last: list[0]?.at ?? null, kept: list.length, ownDisk: onOwnDisk(dataDir), plates: count('plates'), members: count('members'), chats: count('buyers') };
+  }, A);
+  route('GET', '/api/admin/backup', () => ({ send: (res) => sendZip(dataDir, res) }), A);
   route('POST', '/api/admin/password', ({ body, ip }) => {
     limit(`login:${ip}`, 10, 15 * 60_000, 'Too many tries. Wait 15 minutes.');
     if (!checkPassword(db, text(body.current, 'Current password', 200))) fail(403, 'The current password is wrong.');
@@ -410,6 +417,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
       cookie: (n, v, ms) => setCookies.push(`${n}=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ms / 1000}${secure}`),
     });
     if (setCookies.length) res.setHeader('set-cookie', setCookies);
+    if (out.send) return out.send(res);
     if (out.file) {
       res.writeHead(200, { 'content-type': out.type, 'cache-control': 'no-store', 'content-disposition': `${out.type === 'application/pdf' ? 'attachment' : 'inline'}; filename="${out.name}"` });
       return res.end(out.file);
@@ -428,7 +436,9 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   // Closes auctions on time even when nobody is visiting.
   const clock = setInterval(() => { try { market.settle(); } catch (e) { console.error(e); } }, 15_000);
   clock.unref();
-  server.on('close', () => { clearInterval(clock); db.close(); });
+  const copies = setInterval(() => autoBackup(dataDir), 3_600_000);
+  copies.unref();
+  server.on('close', () => { clearInterval(clock); clearInterval(copies); db.close(); });
   return { server, db };
 }
 

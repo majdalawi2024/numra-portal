@@ -170,6 +170,7 @@
       case 'POST /api/admin/chats/:id': return say('admin', b);
       case 'POST /api/admin/chats/:id/seen': db.seen.admin = lastId(); return {};
       case 'DELETE /api/admin/chats/:id': db.messages = []; db.name = null; db.phone = db.city = db.kind = ''; return {};
+      case 'GET /api/admin/backups': return { last: Date.now() - 5 * 36e5, kept: 6, ownDisk: true, plates: db.plates.length, members: people().length, chats: db.name ? 1 : 0 };
       case 'GET /api/admin/settings': return settings();
       case 'PUT /api/admin/settings': db.config = { ...b, auction: db.config.auction, openaiKey: undefined, shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
       default: return no('That isn’t part of the preview.');

@@ -24,7 +24,8 @@ export async function start(t, options) {
       });
       for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); jar[k] = v; }
       const type = res.headers.get('content-type') ?? '';
-      return { status: res.status, body: type.includes('json') ? await res.json() : await res.text() };
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return { status: res.status, bytes, body: type.includes('json') ? JSON.parse(bytes) : bytes.toString() };
     };
   };
   const admin = client();

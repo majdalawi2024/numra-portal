@@ -51,3 +51,9 @@ Use any host that runs a Node.js app or a Docker container and gives it a **perm
 ## Credits
 
 The car pictures were rendered from [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Darmstadt Graphics Group, CC BY 4.0, modified. Keep the credit in the page footer while you use them. Skies and streets come from Poly Haven (CC0). Fonts: Alexandria and Overpass (SIL Open Font License).
+
+## Backups
+
+Everything lives in the `data` folder (`/data` on Fly.io), never in the code. Before a new version opens the database, and once a day, Numra saves a checked copy in `data/backups` and keeps the last 14. In **Settings > Your data** you can download everything as one zip.
+
+To restore: stop Numra, keep the current `data` folder aside, unzip the download into a new, empty `data` folder, and start Numra. To go back to an automatic copy instead, delete `noor.db`, `noor.db-wal` and `noor.db-shm` from `data`, then copy the chosen file from `data/backups` there as `noor.db`.

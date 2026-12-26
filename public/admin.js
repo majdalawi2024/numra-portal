@@ -288,10 +288,20 @@ async function paintThread(full) {
 }
 
 // ---- Settings ----
+function backupSheet(b, demo) {
+  return `<section class="sheet" id="backup"><h1>${t('Your data')}</h1>
+    ${b.ownDisk === false ? `<p class="note bad">${t('Warning: this shop has no permanent disk, so an update will erase everything. Download a backup now and don’t update until a disk is added.')}</p>` : ''}
+    <dl>${[['Plates', b.plates], ['Members', b.members], ['Chats', b.chats], ['Last automatic backup', b.last ? when(b.last) : t('None yet')], ...(b.ownDisk ? [['Permanent disk', t('Yes, your data stays after updates')]] : [])].map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <p class="hint">${t('Numra copies its database before every update and once a day, and keeps the last 14 copies.')}</p>
+    <div class="row">${demo ? `<button class="btn" type="button" disabled>${t('Download a backup')}</button>` : `<a class="btn" href="/api/admin/backup" download>${t('Download a backup')}</a>`}</div>
+    <p class="hint">${t('The download has everything, including phone numbers, ID copies and saved passwords for email. Keep it private.')}</p></section>`;
+}
+
 async function renderAdminSettings() {
   [desk.settings] = await Promise.all([api('GET', '/api/admin/settings'), refreshChats()]);
-  const s = desk.settings;
+  const s = desk.settings, b = await api('GET', '/api/admin/backups').catch(() => null); // Null until the server is restarted after an update.
   adminShell('admin-settings', `<div class="sheets">
+    ${b ? backupSheet(b, s.aiNote) : ''}
     <form class="sheet" id="shop-form"><h1>${t('Shop')}</h1>
       <label>${t('Shop name')}<input id="s-name" maxlength="40" required value="${esc(s.shopName)}"></label>
       <label>${t('Currency code')}<input id="s-cur" maxlength="3" required value="${esc(s.currency)}"></label>
