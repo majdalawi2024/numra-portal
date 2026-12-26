@@ -86,15 +86,19 @@ test('chat goes both ways and one buyer cannot see another', async (t) => {
   }
   assert.equal((await zed('POST', '/api/chat/start', { name: 'Zed', phone: '٠٥٩ 000-0000', city: 'Ramallah' })).status, 200);
   await zed('POST', '/api/chat', { body: 'Is it free?' });
-  await mia('POST', '/api/chat/start', { name: 'Mia', phone: '+970590000001', city: 'Nablus' });
+  await mia('POST', '/api/chat/start', { name: 'Mia', phone: '+970590000001', city: 'Nablus', kind: 'seller' });
   await mia('POST', '/api/chat', { body: 'Hello' });
+  assert.equal((await mia('POST', '/api/chat', { body: 'x', kind: 'boss' })).status, 400);
   const chats = (await admin('GET', '/api/admin/chats')).body;
   assert.deepEqual(chats.map((c) => [c.name, c.unread]), [['Mia', 1], ['Zed', 1]]);
+  assert.deepEqual(chats.map((c) => c.kind), ['seller', '']);
+  await zed('POST', '/api/chat', { body: 'I want to buy', kind: 'buyer' });
+  assert.equal((await admin('GET', `/api/admin/chats/${chats[1].id}`)).body.kind, 'buyer');
   const full = (await admin('GET', `/api/admin/chats/${chats[1].id}`)).body;
   assert.deepEqual([full.phone, full.city], ['0590000000', 'Ramallah']);
   await admin('POST', `/api/admin/chats/${chats[1].id}`, { body: 'Yes!' });
   const z = (await zed('GET', '/api/chat')).body;
-  assert.deepEqual(z.messages.map((m) => m.body), ['Is it free?', 'Yes!']);
+  assert.deepEqual(z.messages.map((m) => m.body), ['Is it free?', 'I want to buy', 'Yes!']);
   assert.equal(z.unread, 1);
   await zed('POST', '/api/chat/seen');
   assert.equal((await zed('GET', '/api/chat')).body.unread, 0);

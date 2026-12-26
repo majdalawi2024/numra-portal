@@ -41,19 +41,40 @@ async function renderDashboard() {
   [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
   const age = (p) => (p.sold ? p.soldAt : Date.now()) - p.createdAt;
   const sold = desk.plates.filter((p) => p.sold), listed = desk.plates.filter((p) => !p.sold && p.visible), hidden = desk.plates.filter((p) => !p.sold && !p.visible);
-  const unpriced = sold.filter((p) => p.price == null).length;
-  const tile = (name, value, sub) => `<div class="tile"><dt>${t(name)}</dt><dd>${esc(value)}</dd>${sub ? `<dd class="sub">${esc(sub)}</dd>` : ''}</div>`;
+  const worth = (list) => list.reduce((n, p) => n + (p.price ?? 0), 0);
+  const notes = (...list) => list.filter(Boolean).join(' · ');
+  const unpriced = (list) => { const a = list.filter((p) => p.price == null).length; return a && t('{a} without a price', { a }); };
+  const tile = (name, value, sub, cls = '') => `<div class="tile ${cls}"><dt>${t(name)}</dt><dd>${esc(value)}</dd>${sub ? `<dd class="sub">${esc(sub)}</dd>` : ''}</div>`;
+  const small = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
+  // The last six months of sales, this month last.
+  const today = new Date();
+  const months = [5, 4, 3, 2, 1, 0].map((back) => {
+    const from = new Date(today.getFullYear(), today.getMonth() - back, 1), to = new Date(today.getFullYear(), today.getMonth() - back + 1, 1);
+    const list = sold.filter((p) => p.soldAt >= from && p.soldAt < to);
+    return { name: from.toLocaleDateString(locale(), { month: 'short' }), total: worth(list), count: list.length };
+  });
+  const top = Math.max(...months.map((m) => m.total), 1);
+  const oldest = [...listed].sort((a, b) => age(b) - age(a)).slice(0, 5);
+  const longest = Math.max(...oldest.map(age), 1);
   const rows = [...[...listed, ...hidden].sort((a, b) => age(b) - age(a)), ...sold.sort((a, b) => b.soldAt - a.soldAt)];
+
   adminShell('admin', `<h1 class="sr">${t('Dashboard')}</h1><dl class="tiles">
-    ${tile('Listed for sale', listed.length, hidden.length ? t('plus {a} hidden', { a: hidden.length }) : '')}
-    ${tile('Time on sale', listed.length ? days(mean(listed.map(age))) : '–', listed.length ? t('average, longest {a}', { a: days(Math.max(...listed.map(age))) }) : '')}
-    ${tile('Sold plates', sold.length, sold.length ? t('sold after {a} on average', { a: days(mean(sold.map(age))) }) : '')}
-    ${tile('Total sales', money(sold.reduce((n, p) => n + (p.price ?? 0), 0)), unpriced ? t('{a} sold without a price, not counted', { a: unpriced }) : '')}</dl>
-    <div class="bar"><h2>${t(rows.length ? 'All plates' : 'No plates yet')}</h2><a class="btn" href="#admin-plates">${t(rows.length ? 'Plates' : 'List your first plate')}</a></div>
+    ${tile('Value of listed plates', money(worth(listed)), notes(hidden.length && t('plus {a} hidden', { a: money(worth(hidden)) }), unpriced(listed)), 'lead')}
+    ${tile('Value of sold plates', money(worth(sold)), unpriced(sold), 'won')}
+    ${tile('Listed plates', listed.length, hidden.length && t('plus {a} hidden', { a: hidden.length }))}
+    ${tile('Sold plates', sold.length, sold.length && t('sold after {a} on average', { a: days(mean(sold.map(age))) }))}
+    ${tile('Average time on sale', listed.length ? days(mean(listed.map(age))) : '–', listed.length && t('longest {a}', { a: days(Math.max(...listed.map(age))) }))}</dl>
+    <div class="charts">
+      <section class="chart"><h2>${esc(t('Sales by month, {c}', { c: state.config.currency }))}</h2>${months.some((m) => m.total) ? `<ul class="cols6">${months.map((m) => `
+        <li tabindex="0" data-tip="${esc(`${money(m.total)} · ${t('{a} sold', { a: m.count })}`)}"><div><span>${m.total ? small(m.total) : ''}</span><i style="height:${m.total / top * 100}%"></i></div><b>${esc(m.name)}</b></li>`).join('')}</ul>` : `<p class="none">${t('Your sales will show here once a plate with a price is sold.')}</p>`}</section>
+      <section class="chart"><h2>${t('Longest on sale')}</h2>${oldest.length ? `<ul class="bars">${oldest.map((p) => `
+        <li tabindex="0" data-tip="${esc(p.price == null ? t('No price set') : money(p.price))}"><b><bdi>${esc(plateLabel(p))}</bdi></b><span><i style="width:${Math.max(age(p) / longest * 100, 1)}%"></i></span><em>${days(age(p))}</em></li>`).join('')}</ul>` : `<p class="none">${t('No plates are on sale right now.')}</p>`}</section></div>
+    <div class="bar"><h2>${t(rows.length ? 'All plates' : 'No plates yet')}</h2><a class="btn" href="#admin-plates">${t(rows.length ? 'Manage plates' : 'List your first plate')}</a></div>
     ${rows.length ? `<table class="ledger"><thead><tr>${['Plate', 'Status', 'Price', 'Listed on', 'Time on sale'].map((h) => `<th scope="col">${t(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((p) => `<tr>
-      <th scope="row"><bdi>${esc(plateLabel(p))}</bdi></th><td>${t(p.sold ? 'Sold' : p.visible ? 'For sale' : 'Hidden')}</td><td>${p.price == null ? t('No price set') : esc(money(p.price))}</td>
+      <th scope="row"><div class="frame">${platePicture(p)}</div><bdi>${esc(plateLabel(p))}</bdi></th><td><span class="state ${p.sold ? 'sold-out' : p.visible ? 'live' : ''}">${t(p.sold ? 'Sold' : p.visible ? 'For sale' : 'Hidden')}</span></td><td>${p.price == null ? t('No price set') : esc(money(p.price))}</td>
       <td>${esc(new Date(p.createdAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td>${esc(p.sold ? t('sold in {a}', { a: days(age(p)) }) : days(age(p)))}</td></tr>`).join('')}</tbody></table>
-    <p class="hint">${t('Total sales adds up the prices of your sold plates. If a plate sold for a different amount, edit its price.')}</p>` : ''}`);
+    <p class="hint">${t('Sold value adds up the prices of your sold plates. If a plate sold for a different amount, edit its price.')}</p>` : ''}`);
 }
 
 // ---- Plates ----
@@ -199,7 +220,7 @@ function paintPeople() {
   if (!box) return;
   $('.inbox').classList.toggle('reading', !!desk.chatId);
   box.innerHTML = desk.chats.map((c) => `<li><button data-id="${c.id}" ${c.id === desk.chatId ? 'aria-current="true"' : ''}>
-    <strong><bdi>${esc(c.name)}</bdi></strong>${c.unread ? `<b>${c.unread}</b>` : ''}<span>${!c.last ? t('No message yet') : c.lastFrom === 'admin' ? `${t('You:')} ` : ''}${esc(c.last ?? '')}</span></button></li>`).join('');
+    <strong><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</strong>${c.unread ? `<b>${c.unread}</b>` : ''}<span>${!c.last ? t('No message yet') : c.lastFrom === 'admin' ? `${t('You:')} ` : ''}<bdi>${esc(c.last ?? '')}</bdi></span></button></li>`).join('');
   $$('button', box).forEach((b) => { b.onclick = () => { desk.chatId = +b.dataset.id; paintPeople(); paintThread(true); }; });
 }
 
@@ -218,7 +239,7 @@ async function paintThread(full) {
   const focused = document.activeElement?.id === 'reply';
   box.dataset.id = id;
   desk.last = key;
-  box.innerHTML = `<header><button class="btn quiet" id="people-back">${t('Back')}</button><div class="who"><h1><bdi>${esc(c.name)}</bdi></h1><p>${c.phone ? `<a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a>` : ''} <bdi>${esc(c.city)}</bdi></p></div><button class="btn quiet" id="chat-del">${t('Delete chat')}</button></header>
+  box.innerHTML = `<header><button class="btn quiet" id="people-back">${t('Back')}</button><div class="who"><h1><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</h1><p>${c.phone ? `<a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a>` : ''} <bdi>${esc(c.city)}</bdi></p></div><button class="btn quiet" id="chat-del">${t('Delete chat')}</button></header>
     ${p ? `<div class="deal"><div class="frame">${platePicture(p)}</div><div><strong>${esc(plateLabel(p))}</strong><span>${p.price == null ? t('No price set') : esc(money(p.price))}</span></div>
       <button class="btn ${p.sold ? 'quiet' : 'dark'}" id="deal">${t(p.sold ? 'Put back on sale' : 'Mark as sold')}</button></div>` : ''}
     <div id="alog">${bubbles(c.messages, 'admin')}</div>

@@ -1,13 +1,13 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-3', now = Date.now();
+  const KEY = 'numra-demo-4', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
-    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', messages: [],
+    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [],
     plates: [P(12, '90999', 'H', 'garage', 24000, ago(3)), P(11, '22422', 'H', 'fog', 18000, ago(6)), P(10, '33733', 'M', 'night', 21000, ago(9)), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false, ...ago(12) }),
       P(8, '11118', 'H', 'studio', 16500, ago(17)), P(7, '22292', 'A', 'day', 15000, ago(20)), P(6, '99993', 'H', 'fog', 17500, ago(26, 4)), P(5, '70777', 'H', 'garage', 22000, ago(31)),
-      P(4, '50555', 'H', 'sunset', 19000, ago(38, 15)), P(3, '60666', 'H', 'studio', 20000, { visible: false, ...ago(40) })],
+      P(4, '50555', 'H', 'sunset', 19000, ago(38, 15)), P(2, '88088', 'M', 'night', 27500, ago(110, 74)), P(1, '10001', 'A', 'day', 32000, ago(150, 101)), P(3, '60666', 'H', 'studio', 20000, { visible: false, ...ago(40) })],
   };
   try { db = JSON.parse(localStorage.getItem(KEY)) || db; } catch { /* storage is off */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* too big or off */ } };
@@ -39,19 +39,19 @@
       case 'POST /api/logout': db.admin = false; return {};
       case 'GET /api/plates': return db.plates.filter((p) => p.visible).map((p) => ({ ...p, price: p.showPrice ? p.price : null }));
       case 'GET /api/chat': return { name: db.name, messages: db.messages, unread: unread('buyer') };
-      case 'POST /api/chat': return say('buyer', b);
-      case 'POST /api/chat/start': if (!/^\+?[\d٠-٩]{7,15}$/.test(b.phone.replace(/[\s().-]/g, ''))) no('Enter a valid phone number.'); Object.assign(db, { name: b.name.trim(), phone: b.phone.trim(), city: b.city.trim() }); return {};
+      case 'POST /api/chat': db.kind = b.kind || db.kind; return say('buyer', b);
+      case 'POST /api/chat/start': if (!/^\+?[\d٠-٩]{7,15}$/.test(b.phone.replace(/[\s().-]/g, ''))) no('Enter a valid phone number.'); Object.assign(db, { name: b.name.trim(), phone: b.phone.trim(), city: b.city.trim(), kind: b.kind || '' }); return {};
       case 'POST /api/chat/seen': db.seen.buyer = lastId(); return {};
       case 'GET /api/admin/plates': return db.plates;
       case 'POST /api/admin/plates': { const p = check({ ...b, createdAt: Date.now() }); p.id = db.next++; db.plates.unshift(p); return p; }
       case 'PATCH /api/admin/plates/:id': { const i = db.plates.findIndex((p) => p.id === id); return db.plates[i] = check(b, db.plates[i]); }
       case 'DELETE /api/admin/plates/:id': db.plates = db.plates.filter((p) => p.id !== id); return {};
       case 'POST /api/admin/upload': return { image: await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }) };
-      case 'GET /api/admin/chats': { const m = db.messages.at(-1); return db.name ? [{ id: 1, name: db.name, city: db.city, last: m?.body, lastFrom: m?.from, at: m?.at, unread: unread('admin') }] : []; }
-      case 'GET /api/admin/chats/:id': return { id: 1, name: db.name, phone: db.phone, city: db.city, messages: db.messages };
+      case 'GET /api/admin/chats': { const m = db.messages.at(-1); return db.name ? [{ id: 1, name: db.name, city: db.city, kind: db.kind, last: m?.body, lastFrom: m?.from, at: m?.at, unread: unread('admin') }] : []; }
+      case 'GET /api/admin/chats/:id': return { id: 1, name: db.name, phone: db.phone, city: db.city, kind: db.kind, messages: db.messages };
       case 'POST /api/admin/chats/:id': return say('admin', b);
       case 'POST /api/admin/chats/:id/seen': db.seen.admin = lastId(); return {};
-      case 'DELETE /api/admin/chats/:id': db.messages = []; db.name = null; db.phone = db.city = ''; return {};
+      case 'DELETE /api/admin/chats/:id': db.messages = []; db.name = null; db.phone = db.city = db.kind = ''; return {};
       case 'GET /api/admin/settings': return settings();
       case 'PUT /api/admin/settings': db.config = { ...b, openaiKey: undefined, shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
       default: return no('That isn’t part of the preview.');

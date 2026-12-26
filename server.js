@@ -170,25 +170,30 @@ export function createApp({ dataDir, trustProxy = false }) {
     const messages = thread(buyer.id);
     return { name: buyer.phone && buyer.city ? buyer.name : null, messages, unread: messages.filter((m) => m.from === 'admin' && m.id > buyer.buyer_seen).length };
   });
+  const chatKind = (v) => (v == null || v === '' ? '' : ['buyer', 'seller'].includes(v) ? v : fail(400, 'Choose buyer or seller.'));
   // A buyer gives name, phone and city once, before the first message.
   route('POST', '/api/chat/start', ({ buyer, body, ip, cookie }) => {
     const name = text(body.name, 'Name', 60, { required: true });
     const phone = phoneNumber(body.phone);
     const city = text(body.city, 'City', 40, { required: true });
+    const kind = chatKind(body.kind);
     if (buyer) {
-      run('UPDATE buyers SET name = ?, phone = ?, city = ? WHERE id = ?', name, phone, city, buyer.id);
+      run('UPDATE buyers SET name = ?, phone = ?, city = ?, kind = coalesce(nullif(?, \'\'), kind) WHERE id = ?', name, phone, city, kind, buyer.id);
       return { name };
     }
     limit(`new:${ip}`, 10, 3_600_000, 'Too many new chats from here. Try again later.');
     const t = token();
-    run('INSERT INTO buyers (token, name, phone, city, created_at) VALUES (?, ?, ?, ?, ?)', sha(t), name, phone, city, Date.now());
+    run('INSERT INTO buyers (token, name, phone, city, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)', sha(t), name, phone, city, kind, Date.now());
     cookie('buyer', t, 365 * DAY);
     return { name };
   });
   route('POST', '/api/chat', ({ buyer, body, ip }) => {
     limit(`msg:${ip}`, 30, 60_000, 'Slow down a little, then try again.');
     if (!buyer?.phone || !buyer.city) fail(403, 'Enter your name, phone and city first.');
-    return addMessage(buyer.id, 'buyer', body);
+    const kind = chatKind(body.kind);
+    const message = addMessage(buyer.id, 'buyer', body);
+    if (kind) run('UPDATE buyers SET kind = ? WHERE id = ?', kind, buyer.id);
+    return message;
   });
   route('POST', '/api/chat/seen', ({ buyer }) => {
     if (buyer) run('UPDATE buyers SET buyer_seen = (SELECT coalesce(max(id), 0) FROM messages WHERE buyer_id = ?) WHERE id = ?', buyer.id, buyer.id);
@@ -246,14 +251,14 @@ export function createApp({ dataDir, trustProxy = false }) {
   }, A);
 
   route('GET', '/api/admin/chats', () => all(`
-    SELECT b.id, b.name, b.city, m.body, m.sender, coalesce(m.created_at, b.created_at) AS at,
+    SELECT b.id, b.name, b.city, b.kind, m.body, m.sender, coalesce(m.created_at, b.created_at) AS at,
       (SELECT count(*) FROM messages x WHERE x.buyer_id = b.id AND x.sender = 'buyer' AND x.id > b.admin_seen) AS unread
     FROM buyers b LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE buyer_id = b.id)
     ORDER BY at DESC, m.id DESC LIMIT 200`)
-    .map((c) => ({ id: c.id, name: c.name, city: c.city, last: c.body, lastFrom: c.sender, at: c.at, unread: c.unread })), A);
+    .map((c) => ({ id: c.id, name: c.name, city: c.city, kind: c.kind, last: c.body, lastFrom: c.sender, at: c.at, unread: c.unread })), A);
   route('GET', '/api/admin/chats/:id', ({ id }) => {
     const b = buyerOr404(id);
-    return { id: b.id, name: b.name, phone: b.phone, city: b.city, messages: thread(b.id) };
+    return { id: b.id, name: b.name, phone: b.phone, city: b.city, kind: b.kind, messages: thread(b.id) };
   }, A);
   route('POST', '/api/admin/chats/:id', ({ id, body }) => addMessage(buyerOr404(id).id, 'admin', body), A);
   route('POST', '/api/admin/chats/:id/seen', ({ id }) => {

@@ -101,16 +101,21 @@ function renderPlate(id) {
 }
 
 // ---- About us and Contact us ----
-const photo = (name, alt, at) => `<img src="photos/${name}.webp" alt="${t(alt)}" style="object-position:${at}">`;
+const PHOTOS = {
+  shop: 'Noor Majdalawi at a shop counter with seven special number plates', gti: 'Noor holding plate 66616 N beside a black Golf GTI',
+  range: 'Noor holding two plates beside a black Range Rover', x5: 'Noor holding plate 99889 H beside a black BMW X5',
+};
+const photo = (name) => `<button class="shot" data-photo="${name}" aria-label="${t('Enlarge photo')}"><img src="photos/${name}.webp" alt="${t(PHOTOS[name])}"></button>`;
 
 function renderAbout() {
   const own = state.config[lang === 'ar' ? 'aboutAr' : 'aboutEn'] || state.config.aboutEn || state.config.aboutAr;
-  const text = own ? `<p class="note" dir="auto">${esc(own)}</p>` : STORY.map((x) => `<p>${t(x)}</p>`).join('');
-  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo">
-    <div class="facts"><div><h1>${t('Noor Majdalawi')}</h1><p class="role">${t('Founder and CEO of Numra')}</p></div>${text}<a class="btn" href="#plates">${t('See the plates')}</a></div>
-    <div class="frame tall">${photo('shop', 'Noor Majdalawi at a shop counter with seven special number plates', '50% 40%')}</div></div>
-    <div class="strip">${[['gti', 'Noor holding plate 66616 N beside a black Golf GTI', '100% 50%'], ['garage', 'Noor holding two plates beside a grey BMW in a garage', '100% 60%'],
-      ['range', 'Noor holding two plates beside a black Range Rover', '100% 50%'], ['x5', 'Noor holding plate 99889 H beside a black BMW X5', '100% 40%']].map(([n, alt, at]) => `<div class="frame tall">${photo(n, alt, at)}</div>`).join('')}</div></div></section>`;
+  const story = own ? own.split(/\n+/).map(esc) : STORY.map((x) => t(x));
+  $('#main').innerHTML = `<section class="founder"><h1>${t('Noor Majdalawi')}</h1><div class="stage"><img src="photos/garage-back.webp" alt="">
+      <img src="photos/garage-front.webp" alt="${t('Noor holding two plates beside a grey BMW in a garage')}"></div>
+      <p class="role">${t('Founder and CEO of Numra')}</p></section>
+    <section class="story in"><p class="lede" dir="auto">${story[0]}</p>
+      <div class="split">${photo('shop')}<div class="facts">${story.slice(1).map((x) => `<p dir="auto">${x}</p>`).join('')}<a class="btn" href="#plates">${t('See the plates')}</a></div></div>
+      <div class="reel">${['gti', 'range', 'x5'].map(photo).join('')}</div></section>`;
 }
 
 function renderContact() {
@@ -122,14 +127,15 @@ function renderContact() {
     c.tiktok && ['TikTok', `<a href="https://www.tiktok.com/${esc(c.tiktok)}" target="_blank" rel="noopener" dir="ltr">${esc(c.tiktok)}</a>`],
     c.address && ['Address', `<span dir="auto">${esc(c.address)}</span>`],
   ].filter(Boolean);
+  const pick = (kind, name, line) => `<button class="pick ${kind}" data-chat data-kind="${kind}"><strong>${t(name)}</strong><span>${t(line)}</span></button>`;
   $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo mid">
-    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Buying, selling or just asking: write to us in the chat. We answer there, and you can come back any time to read the reply.')}</p>
-      <button class="btn" data-chat>${t('Start a chat')}</button>
+    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Choose one and a chat opens. We answer there, and you can come back any time to read the reply.')}</p>
+      <div class="picks">${pick('buyer', 'Buyer', 'I’m looking for a special number')}${pick('seller', 'Seller', 'I have a number to sell')}</div>
       ${ways.length ? `<dl>${ways.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div>
-    <div class="frame tall">${photo('range', 'Noor holding two plates beside a black Range Rover', '60% 50%')}</div></div>
+    ${photo('range')}</div>
     <div class="duo sell"><div class="facts"><h2>${t('Want to sell your number plate?')}</h2>
       <p>${t('If you have a special number to sell, or you want us to market it for you, contact us. Tell us the number, your city and the price you have in mind.')}</p>
-      <button class="btn" data-chat>${t('Offer your number')}</button></div>
+      <button class="btn" data-chat data-kind="seller">${t('Offer your number')}</button></div>
     <div class="pics"><div class="frame">${carScene('garage', { number: 'NUMRA' })}</div><div class="frame">${carScene('night', { number: 'NUMRA' })}</div><div class="frame">${carScene('sunset', { number: 'NUMRA' })}</div></div></div></div></section>`;
 }
 
@@ -141,7 +147,7 @@ const STORY = [
 ];
 
 // ---- Buyer chat ----
-const chat = { open: false, about: null, data: { name: null, messages: [], unread: 0 }, last: null };
+const chat = { open: false, about: null, kind: '', data: { name: null, messages: [], unread: 0 }, last: null };
 
 async function loadChat() {
   const known = chat.data.name;
@@ -159,7 +165,7 @@ function paintChat() {
   const key = `${messages.length}:${messages.at(-1)?.id}`;
   if (chat.last !== key) {
     chat.last = key;
-    $('#log').innerHTML = messages.length ? bubbles(messages, 'buyer') : `<p class="hello">${esc(t('Hi {name}! Which number are you after? Leave a message and come back here for the reply.', { name }))}</p>`;
+    $('#log').innerHTML = messages.length ? bubbles(messages, 'buyer') : `<p class="hello">${esc(t(chat.kind === 'seller' ? 'Hi {name}! Which number are you selling, and what price do you have in mind? Come back here for the reply.' : 'Hi {name}! Which number are you after? Leave a message and come back here for the reply.', { name }))}</p>`;
     $('#log').scrollTop = 1e9;
   }
 }
@@ -172,12 +178,12 @@ function renderChat() {
   const tag = p ? `<p class="about">${esc(t('About {p}', { p: plateLabel(p) }))}<button type="button" id="unabout" aria-label="${t('Remove plate')}">×</button></p>` : '';
   $('#chat').innerHTML = chat.open ? `
     <section class="panel" role="dialog" aria-label="${t('Chat with us')}">
-      <header><h2>${t('Chat with us')}</h2><button class="x" id="chat-x" aria-label="${t('Close chat')}">×</button></header>
+      <header><h2>${t({ seller: 'Sell your number', buyer: 'Buy a number' }[chat.kind] ?? 'Chat with us')}</h2><button class="x" id="chat-x" aria-label="${t('Close chat')}">×</button></header>
       ${chat.data.name ? `<div id="log" aria-live="polite"></div>
       <form id="say">
         ${tag}
         <label class="sr" for="body">${t('Message')}</label>
-        <div class="send"><textarea id="body" dir="auto" rows="2" maxlength="1000" required placeholder="${t('Write a message')}"></textarea><button class="btn">${t('Send')}</button></div>
+        <div class="send"><textarea id="body" dir="auto" rows="2" maxlength="1000" required placeholder="${t(chat.kind === 'seller' ? 'The number you’re selling and your price' : 'Write a message')}"></textarea><button class="btn">${t('Send')}</button></div>
         <p class="hint">${t('Never send passwords or card numbers here.')}</p>
       </form>` : `<form id="who"><h3>${t('First, tell us who you are')}</h3>${tag}
         <label>${t('Name')}<input id="c-name" maxlength="60" required autocomplete="name"></label>
@@ -195,7 +201,7 @@ function renderChat() {
       $('#who').onsubmit = (e) => {
         e.preventDefault();
         busy($('#who .btn'), async () => {
-          await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: $('#c-city').value });
+          await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: $('#c-city').value, kind: chat.kind });
           await loadChat();
           $('#body').focus();
         });
@@ -209,7 +215,7 @@ function renderChat() {
       const body = $('#body').value;
       if (!body.trim()) return;
       busy($('#say .btn'), async () => {
-        await api('POST', '/api/chat', { body, plateId: chat.about });
+        await api('POST', '/api/chat', { body, plateId: chat.about, kind: chat.kind });
         chat.about = null;
         $('.about')?.remove();
         $('#body').value = '';
@@ -220,8 +226,9 @@ function renderChat() {
   paintChat();
 }
 
-function openChat(plateId = null) {
+function openChat(plateId = null, kind = chat.kind) {
   chat.open = true;
+  chat.kind = kind;
   chat.about = plateId;
   renderChat();
   $(chat.data.name ? '#body' : '#c-name').focus();
@@ -230,6 +237,8 @@ function openChat(plateId = null) {
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-chat]');
-  if (b) openChat(+b.dataset.chat || null);
+  if (b) openChat(+b.dataset.chat || null, b.dataset.kind || 'buyer');
+  const shot = e.target.closest('[data-photo]');
+  if (shot) openDialog(`<img src="photos/${shot.dataset.photo}.webp" alt="${t(PHOTOS[shot.dataset.photo])}">`, 'photo');
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && chat.open && !dialog.open) $('#chat-x')?.click(); });
