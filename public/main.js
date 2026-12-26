@@ -27,7 +27,7 @@ async function route() {
       chat.open = false;
       $('#chat').innerHTML = '';
       if (!state.admin) return renderLogin();
-      await ({ 'admin-chats': renderAdminChats, 'admin-settings': renderAdminSettings }[hash] || renderAdminPlates)();
+      await ({ 'admin-plates': renderAdminPlates, 'admin-chats': renderAdminChats, 'admin-settings': renderAdminSettings }[hash] || renderDashboard)();
     } else {
       if (hash === 'main') return;
       state.plates = await api('GET', '/api/plates');

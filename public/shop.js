@@ -101,12 +101,16 @@ function renderPlate(id) {
 }
 
 // ---- About us and Contact us ----
+const photo = (name, alt, at) => `<img src="photos/${name}.webp" alt="${t(alt)}" style="object-position:${at}">`;
+
 function renderAbout() {
   const own = state.config[lang === 'ar' ? 'aboutAr' : 'aboutEn'] || state.config.aboutEn || state.config.aboutAr;
-  const text = own ? `<p class="note" dir="auto">${esc(own)}</p>` : ABOUT.map((x) => `<p>${t(x)}</p>`).join('');
+  const text = own ? `<p class="note" dir="auto">${esc(own)}</p>` : STORY.map((x) => `<p>${t(x)}</p>`).join('');
   $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo">
-    <div class="facts"><h1>${t('About us')}</h1>${text}<a class="btn" href="#plates">${t('See the plates')}</a></div>
-    <div class="frame">${carScene('sunset', { number: 'NUMRA' })}</div></div></div></section>`;
+    <div class="facts"><div><h1>${t('Noor Majdalawi')}</h1><p class="role">${t('Founder and CEO of Numra')}</p></div>${text}<a class="btn" href="#plates">${t('See the plates')}</a></div>
+    <div class="frame tall">${photo('shop', 'Noor Majdalawi at a shop counter with seven special number plates', '50% 40%')}</div></div>
+    <div class="strip">${[['gti', 'Noor holding plate 66616 N beside a black Golf GTI', '100% 50%'], ['garage', 'Noor holding two plates beside a grey BMW in a garage', '100% 60%'],
+      ['range', 'Noor holding two plates beside a black Range Rover', '100% 50%'], ['x5', 'Noor holding plate 99889 H beside a black BMW X5', '100% 40%']].map(([n, alt, at]) => `<div class="frame tall">${photo(n, alt, at)}</div>`).join('')}</div></div></section>`;
 }
 
 function renderContact() {
@@ -118,18 +122,22 @@ function renderContact() {
     c.tiktok && ['TikTok', `<a href="https://www.tiktok.com/${esc(c.tiktok)}" target="_blank" rel="noopener" dir="ltr">${esc(c.tiktok)}</a>`],
     c.address && ['Address', `<span dir="auto">${esc(c.address)}</span>`],
   ].filter(Boolean);
-  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo">
-    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Write to us in the chat. We answer there, and you can come back any time to read the reply.')}</p>
+  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo mid">
+    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Buying, selling or just asking: write to us in the chat. We answer there, and you can come back any time to read the reply.')}</p>
       <button class="btn" data-chat>${t('Start a chat')}</button>
       ${ways.length ? `<dl>${ways.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div>
-    <div class="frame">${carScene('fog', { number: 'NUMRA' })}</div></div></div></section>`;
+    <div class="frame tall">${photo('range', 'Noor holding two plates beside a black Range Rover', '60% 50%')}</div></div>
+    <div class="duo sell"><div class="facts"><h2>${t('Want to sell your number plate?')}</h2>
+      <p>${t('If you have a special number to sell, or you want us to market it for you, contact us. Tell us the number, your city and the price you have in mind.')}</p>
+      <button class="btn" data-chat>${t('Offer your number')}</button></div>
+    <div class="pics"><div class="frame">${carScene('garage', { number: 'NUMRA' })}</div><div class="frame">${carScene('night', { number: 'NUMRA' })}</div><div class="frame">${carScene('sunset', { number: 'NUMRA' })}</div></div></div></div></section>`;
 }
 
-const ABOUT = [
-  'Numra is a shop for special Palestinian number plates.',
-  'Browse the numbers on sale, or type the one you have in mind and see how it looks on a car.',
-  'When you find your number, chat with us. We agree the price, payment and handover with you directly.',
-  'Can’t find it? Tell us the digits you want and we’ll look for it.',
+const STORY = [
+  'Noor Majdalawi loves cars, and he studies business administration at Birzeit University. Numra is where the two meet.',
+  'When the Ministry of Transportation launched its special number program, Noor saw more than plates. He saw a huge new market: people who want to stand out in everything they do, with a number that shows who they are and matches their beautiful car.',
+  'So he set out to bring that market together. Owners of special numbers get one store where they can sell them and make a profit. Buyers get one place to find the number that fits them.',
+  'Noor took the business skills he was learning at Birzeit and put them to work in real life. He spotted a demand, built the supply and helped create a new market, all while still a student.',
 ];
 
 // ---- Buyer chat ----

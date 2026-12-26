@@ -80,6 +80,9 @@ textarea{resize:vertical;display:block}input[type=file]{padding:10px}
 
 .page .duo{grid-template-columns:repeat(2,minmax(0,1fr))}.page .facts{gap:18px}.page .facts h1{font:700 clamp(34px,4.4vw,56px)/1.2 Alexandria,sans-serif;letter-spacing:0}.page .facts p{font-size:17px;max-width:56ch;color:#dcdcde}
 dl{margin:10px 0 0;width:100%}dl div{display:grid;grid-template-columns:130px 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line)}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+.role{color:var(--mint)!important;font-weight:600;margin-top:8px}.page .duo{align-items:start}.page .mid{align-items:center}.tall{aspect-ratio:4/5}.frame>img{display:block;width:100%;height:100%;object-fit:cover}.page .duo>.tall{max-height:760px;width:100%}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:clamp(28px,4vw,56px)}
+.page .sell{margin-top:clamp(48px,7vw,96px);align-items:center}.pics{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pics .frame:first-child{grid-column:1/-1}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 
 /* Chat */
@@ -113,6 +116,8 @@ dialog .x{position:sticky;top:0;float:inline-end;z-index:2}dialog h2{margin-bott
 /* Admin */
 .login{display:grid;place-items:center;padding:clamp(32px,10vh,120px) 16px}
 .sheet{background:var(--up);border:1px solid var(--line);border-radius:24px;padding:28px;display:grid;gap:18px;width:100%;max-width:460px;align-content:start}.sheet h1{font-size:24px}.sheet h2{font-size:19px;margin-top:8px}
+dl.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 40px}.tiles .tile{display:block;padding:20px 22px;border:1px solid var(--line);border-radius:20px;background:var(--up)}.tile dt{font-size:15px}.tile dd{font-size:clamp(24px,2.5vw,34px);font-weight:600;line-height:1.3;margin-top:4px}.tile .sub{font-size:14px;font-weight:400;color:var(--soft);line-height:1.5}
+.ledger{width:100%;border-collapse:collapse;margin-bottom:18px;font-variant-numeric:tabular-nums}.ledger th,.ledger td{text-align:start;padding:13px 12px 13px 0;border-top:1px solid var(--line);font-weight:400}[dir=rtl] .ledger :is(th,td){padding:13px 0 13px 12px}.ledger thead th{color:var(--soft);font-size:14px;border:0}.ledger tbody th{font:700 20px/1.3 Overpass,sans-serif;letter-spacing:.04em;white-space:nowrap}
 .desk{padding-bottom:60px}.admin #top{border-bottom:1px solid var(--line)}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;margin-block:14px 26px}.tabs a{padding:11px 18px;font-weight:500;text-decoration:none;display:flex;gap:8px;align-items:center;color:var(--soft);border-radius:99px}.tabs a[aria-current]{color:#fff;background:#2a2a2f}
 .desk h1{font-size:clamp(20px,2.2vw,26px);display:flex;flex-wrap:wrap;gap:4px 22px}
@@ -128,7 +133,7 @@ dialog .x{position:sticky;top:0;float:inline-end;z-index:2}dialog h2{margin-bott
 
 @media(max-width:900px){.stock li{grid-template-columns:120px minmax(0,1fr) auto}.stock .switch{grid-row:2}.stock .switch:nth-of-type(1){grid-column:1/3}.stock li>.btn{grid-row:1;grid-column:3}}
 @media(max-width:759px){
-  .page .duo{grid-template-columns:minmax(0,1fr)}#top .in{gap:6px}#top nav{gap:0}#top nav a,#lang{padding:11px 6px;font-size:13px;white-space:nowrap}.logo img{height:34px}
+  .page .duo{grid-template-columns:minmax(0,1fr)}.strip,dl.tiles{grid-template-columns:1fr 1fr;gap:12px}.tiles .tile{padding:16px}.ledger{font-size:14px}.ledger tbody th{font-size:17px}.ledger :is(th,td):nth-child(4){display:none}.tabs a{padding:11px 13px}#top .in{gap:6px}#top nav{gap:0}#top nav a,#lang{padding:11px 6px;font-size:13px;white-space:nowrap}.logo img{height:34px}
   .hero{height:clamp(600px,88svh,720px)}#carbox{inset:auto auto 0 -42%;width:184%;aspect-ratio:1.8}#car{mask-image:linear-gradient(#0000,#000 34%)}#carbox::after{background:linear-gradient(#0b0b0d00 86%,#0b0b0d)}.stock li{gap:12px 14px}.stock h2{font-size:21px}
  .duo,.cols{grid-template-columns:minmax(0,1fr)}.controls{width:100%}
   .inbox{display:block;height:auto;min-height:300px}#people{border:0}.reading #people,.inbox:not(.reading) #thread{display:none}.reading #thread{height:calc(100dvh - 200px);min-height:440px}#people-back{display:inline-flex}

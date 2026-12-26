@@ -1,12 +1,13 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-2', now = Date.now();
+  const KEY = 'numra-demo-3', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
+  const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
     config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', messages: [],
-    plates: [P(12, '90999', 'H', 'garage', 24000), P(11, '22422', 'H', 'fog', 18000), P(10, '33733', 'M', 'night', 21000), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false }),
-      P(8, '11118', 'H', 'studio', 16500), P(7, '22292', 'A', 'day', 15000), P(6, '99993', 'H', 'fog', 17500, { sold: true }), P(5, '70777', 'H', 'garage', 22000),
-      P(4, '50555', 'H', 'sunset', 19000, { sold: true }), P(3, '60666', 'H', 'studio', 20000, { visible: false })],
+    plates: [P(12, '90999', 'H', 'garage', 24000, ago(3)), P(11, '22422', 'H', 'fog', 18000, ago(6)), P(10, '33733', 'M', 'night', 21000, ago(9)), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false, ...ago(12) }),
+      P(8, '11118', 'H', 'studio', 16500, ago(17)), P(7, '22292', 'A', 'day', 15000, ago(20)), P(6, '99993', 'H', 'fog', 17500, ago(26, 4)), P(5, '70777', 'H', 'garage', 22000, ago(31)),
+      P(4, '50555', 'H', 'sunset', 19000, ago(38, 15)), P(3, '60666', 'H', 'studio', 20000, { visible: false, ...ago(40) })],
   };
   try { db = JSON.parse(localStorage.getItem(KEY)) || db; } catch { /* storage is off */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* too big or off */ } };
@@ -22,6 +23,7 @@
   function check(b, old) {
     const p = { ...old, ...b };
     p.code = (p.code || '').trim().toUpperCase(); p.number = (p.number || '').trim().toUpperCase();
+    p.soldAt = p.sold ? p.soldAt ?? Date.now() : null;
     if (!p.number) no('Plate number is required.');
     if (!/^[\p{L}\p{N} -]*$/u.test(p.code + p.number)) no('Use only letters, digits, spaces and dashes on the plate.');
     if (p.picture !== 'drawn' && !p.image) no(p.picture === 'ai' ? 'Generate the AI picture first.' : 'Add a picture first.');

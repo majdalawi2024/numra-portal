@@ -20,7 +20,7 @@ function renderLogin() {
 const adminShell = (tab, body) => {
   const unread = desk.chats.reduce((n, c) => n + c.unread, 0);
   $('#main').innerHTML = `<section class="desk"><div class="in"><nav class="tabs" aria-label="Admin">
-    ${[['admin', 'Plates'], ['admin-chats', 'Chats'], ['admin-settings', 'Settings']].map(([h, n]) =>
+    ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-settings', 'Settings']].map(([h, n]) =>
       `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t(n)}${h === 'admin-chats' ? `<b id="unread" ${unread ? '' : 'hidden'}>${unread}</b>` : ''}</a>`).join('')}
     <button class="btn quiet" id="out">${t('Sign out')}</button></nav>${desk.settings.starterLogin ? `<p class="warn">${t('You are still using the starter password. Change it before the portal goes online.')} <a href="#admin-settings">${t('Change it')}</a></p>` : ''}${body}</div></section>`;
   $('#out').onclick = () => busy($('#out'), async () => { await api('POST', '/api/logout', {}); state.admin = false; location.hash = 'plates'; });
@@ -32,6 +32,30 @@ async function refreshChats() {
   if (el) { el.hidden = !n; el.textContent = n; }
 }
 
+// ---- Dashboard ----
+const DAY = 864e5;
+const days = (ms) => ms < DAY ? t('less than a day') : new Intl.NumberFormat(locale(), { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(Math.floor(ms / DAY));
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+async function renderDashboard() {
+  [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
+  const age = (p) => (p.sold ? p.soldAt : Date.now()) - p.createdAt;
+  const sold = desk.plates.filter((p) => p.sold), listed = desk.plates.filter((p) => !p.sold && p.visible), hidden = desk.plates.filter((p) => !p.sold && !p.visible);
+  const unpriced = sold.filter((p) => p.price == null).length;
+  const tile = (name, value, sub) => `<div class="tile"><dt>${t(name)}</dt><dd>${esc(value)}</dd>${sub ? `<dd class="sub">${esc(sub)}</dd>` : ''}</div>`;
+  const rows = [...[...listed, ...hidden].sort((a, b) => age(b) - age(a)), ...sold.sort((a, b) => b.soldAt - a.soldAt)];
+  adminShell('admin', `<h1 class="sr">${t('Dashboard')}</h1><dl class="tiles">
+    ${tile('Listed for sale', listed.length, hidden.length ? t('plus {a} hidden', { a: hidden.length }) : '')}
+    ${tile('Time on sale', listed.length ? days(mean(listed.map(age))) : '–', listed.length ? t('average, longest {a}', { a: days(Math.max(...listed.map(age))) }) : '')}
+    ${tile('Sold plates', sold.length, sold.length ? t('sold after {a} on average', { a: days(mean(sold.map(age))) }) : '')}
+    ${tile('Total sales', money(sold.reduce((n, p) => n + (p.price ?? 0), 0)), unpriced ? t('{a} sold without a price, not counted', { a: unpriced }) : '')}</dl>
+    <div class="bar"><h2>${t(rows.length ? 'All plates' : 'No plates yet')}</h2><a class="btn" href="#admin-plates">${t(rows.length ? 'Plates' : 'List your first plate')}</a></div>
+    ${rows.length ? `<table class="ledger"><thead><tr>${['Plate', 'Status', 'Price', 'Listed on', 'Time on sale'].map((h) => `<th scope="col">${t(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((p) => `<tr>
+      <th scope="row"><bdi>${esc(plateLabel(p))}</bdi></th><td>${t(p.sold ? 'Sold' : p.visible ? 'For sale' : 'Hidden')}</td><td>${p.price == null ? t('No price set') : esc(money(p.price))}</td>
+      <td>${esc(new Date(p.createdAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td>${esc(p.sold ? t('sold in {a}', { a: days(age(p)) }) : days(age(p)))}</td></tr>`).join('')}</tbody></table>
+    <p class="hint">${t('Total sales adds up the prices of your sold plates. If a plate sold for a different amount, edit its price.')}</p>` : ''}`);
+}
+
 // ---- Plates ----
 async function renderAdminPlates() {
   [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
@@ -40,7 +64,7 @@ async function renderAdminPlates() {
 
 function paintAdminPlates() {
   const n = (f) => desk.plates.filter(f).length;
-  adminShell('admin', `
+  adminShell('admin-plates', `
     <div class="bar"><h1>${desk.plates.length ? [t('{a} on sale', { a: n((p) => p.visible && !p.sold) }), t('{a} sold', { a: n((p) => p.sold) }), t('{a} hidden', { a: n((p) => !p.visible) })].map((x) => `<span>${x}</span>`).join('') : t('List your first plate')}</h1><button class="btn" id="add">${t('Add a plate')}</button></div>
     ${desk.plates.length ? `<ul class="stock">${desk.plates.map((p) => `
       <li data-id="${p.id}" class="${p.visible ? '' : 'off'}">
@@ -65,7 +89,7 @@ async function setFlag(p, key, value, quiet) {
     desk.plates = desk.plates.map((x) => (x.id === p.id ? next : x));
     toast(t(words, { p: plateLabel(p) }), quiet ? null : () => setFlag(p, key, !value, true));
   });
-  if (location.hash === '#admin-chats') paintThread(true); else if (location.hash === '#admin') paintAdminPlates();
+  if (location.hash === '#admin-chats') paintThread(true); else if (location.hash === '#admin-plates') paintAdminPlates();
 }
 
 // Shrinks a photo in the browser. This also strips its location data.
@@ -243,7 +267,7 @@ async function renderAdminSettings() {
       <div class="pair"><label>${t('Email')}<input id="s-email" type="email" dir="ltr" maxlength="120" value="${esc(s.email)}"></label>
       <label>${t('TikTok')}<input id="s-tiktok" dir="ltr" maxlength="200" value="${esc(s.tiktok)}" placeholder="@"></label></div>
       <label>${t('Address')}<input id="s-address" dir="auto" maxlength="200" value="${esc(s.address)}"></label>
-      <h2>${t('About us')}</h2><p class="hint">${t('Leave empty to use the standard text.')}</p>
+      <h2>${t('About us')}</h2><p class="hint">${t('Leave empty to show Noor’s story.')}</p>
       <label>${t('English text')}<textarea id="s-aboutEn" dir="ltr" rows="4" maxlength="3000">${esc(s.aboutEn)}</textarea></label>
       <label>${t('Arabic text')}<textarea id="s-aboutAr" dir="rtl" rows="4" maxlength="3000">${esc(s.aboutAr)}</textarea></label>
       <h2>${t('AI pictures')}</h2>
