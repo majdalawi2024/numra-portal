@@ -1,7 +1,7 @@
 // What buyers see: the hero, the plates and the chat.
 const filters = { q: '', letter: '', show: 'all', sort: 'new' };
 
-const priceTag = (p) => (p.price == null ? t('Ask for price') : money(p.price));
+const priceTag = (p) => (p.auction && state.auction?.plateId === p.id ? money(state.auction.top ?? state.auction.startPrice) : p.price == null ? t('Ask for price') : money(p.price));
 const squash = (s) => String(s).toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 function shownPlates() {
@@ -18,7 +18,7 @@ function shownPlates() {
 }
 
 const cityOf = (p) => (CITIES[p.code] ? t(CITIES[p.code]) : '');
-const frame = (p) => `<div class="frame">${platePicture(p)}${p.sold ? `<b class="stamp">${t('Sold')}</b>` : ''}</div>`;
+const frame = (p) => `<div class="frame">${platePicture(p)}${p.sold ? `<b class="stamp">${t('Sold')}</b>` : p.auction || p.reserved ? `<b class="flag">${t(p.auction ? 'Auction' : 'Reserved')}</b>` : ''}</div>`;
 const card = (p) => `<li class="card ${p.sold ? 'sold' : ''}"><a href="#plate-${p.id}">${frame(p)}
   <div class="info"><h3 dir="ltr">${esc(plateLabel(p))}</h3><span class="${p.price == null ? 'askp' : 'price'}">${esc(priceTag(p))}</span>
   <p>${esc(cityOf(p))}</p></div></a></li>`;
@@ -40,6 +40,7 @@ function renderShop() {
         <input id="q" dir="ltr" type="search" autocomplete="off" maxlength="10" placeholder="90999 H" aria-label="${t('Try a number')}" value="${esc(filters.q)}">
         <a id="found" role="status" href="#main"></a></div>
     </section>
+    <section class="spot" id="spot">${spotlight()}</section>
     <section class="shelf" id="shelf"><div class="in">
       <div class="bar"><h2>${t('On sale now')}</h2>
         <div class="controls">
@@ -50,7 +51,8 @@ function renderShop() {
       <ul class="grid" id="grid"></ul>
     </div></section>
     <section class="wish"><img src="${SCENES.studio.src}" alt="" loading="lazy"><div class="in"><h2>${t('Can’t find your number?')}</h2>
-      <p>${t('Send us the digits you want. We’ll look for it and reply in the chat.')}</p><button class="btn" data-chat>${t('Ask for a number')}</button></div></section>`;
+      <p>${t('Send us the digits you want. We’ll look for it and reply in the chat.')}</p>${wishForm()}</div></section>`;
+  startWish();
   for (const k of ['letter', 'show', 'sort']) {
     const el = $(`#f-${k}`);
     el.value = filters[k];
@@ -58,7 +60,7 @@ function renderShop() {
   }
   $('#q').oninput = (e) => { filters.q = e.target.value; renderHero(); renderGrid(); };
   $('#q').onkeydown = (e) => { if (e.key === 'Enter') { e.target.blur(); $('#shelf').scrollIntoView(); } };
-  $('#found').onclick = (e) => { e.preventDefault(); if (shownPlates().some((p) => !p.sold)) $('#shelf').scrollIntoView(); else openChat(); };
+  $('#found').onclick = (e) => { e.preventDefault(); if (shownPlates().some((p) => !p.sold)) $('#shelf').scrollIntoView(); else goToWish(); };
   renderHero();
   renderGrid();
 }
@@ -77,7 +79,7 @@ function renderGrid() {
     : t(list.length ? 'Already sold. We may find you one like it.' : 'Not listed right now. Ask us to find it.');
   const none = state.plates.length ? ['No plate matches', 'Change the filters, or tell us the number you want.'] : ['New plates are on the way', 'Tell us the number you want and we’ll look for it.'];
   $('#grid').innerHTML = list.length ? list.map(card).join('')
-    : `<li class="empty"><h3>${t(none[0])}</h3><p>${t(none[1])}</p><button class="btn" data-chat>${t('Ask for a number')}</button></li>`;
+    : `<li class="empty"><h3>${t(none[0])}</h3><p>${t(none[1])}</p><button class="btn" data-wish>${t('Ask for a number')}</button></li>`;
 }
 
 function renderPlate(id) {
@@ -86,18 +88,20 @@ function renderPlate(id) {
     $('#main').innerHTML = `<div class="empty"><h1>${t('This plate isn’t listed any more')}</h1><a class="btn" href="#plates">${t('See all plates')}</a></div>`;
     return;
   }
+  const a = !p.sold && state.auction?.plateId === p.id ? state.auction : null;
   const more = state.plates.filter((x) => x.id !== id && !x.sold).slice(0, 3);
   $('#main').innerHTML = `
     <section class="one"><div class="in"><a class="back" href="#plates">${t('All plates')}</a>
       <div class="duo ${p.sold ? 'sold' : ''}">${frame(p)}
         <div class="facts"><h1 dir="ltr">${esc(plateLabel(p))}</h1>
           ${cityOf(p) ? `<p class="tags"><span>${esc(cityOf(p))}</span></p>` : ''}
-          <p class="${p.price == null ? 'big none' : 'big'}">${esc(priceTag(p))}</p>
+          ${a ? '' : `<p class="${p.price == null ? 'big none' : 'big'}">${esc(priceTag(p))}</p>`}
           ${p.note ? `<p class="note" dir="auto">${esc(p.note)}</p>` : ''}
-          <button class="btn" data-chat="${p.id}">${t(p.sold ? 'Find me one like it' : 'Chat about this plate')}</button>
-          <p class="hint">${t(p.sold ? 'This number has a new owner.' : 'Payment and handover are agreed in the chat.')}</p></div>
+          ${a ? '<div id="lot"></div>' : `<div class="row">${p.sold ? `<button class="btn" data-wish>${t('Find me one like it')}</button>` : `${p.reserved ? '' : `<button class="btn dark" data-make-offer="${p.id}">${t('Make an offer')}</button>`}<button class="btn" data-chat="${p.id}">${t('Chat about this plate')}</button>`}<button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>
+          <p class="hint">${t(p.sold ? 'This number has a new owner.' : p.reserved ? 'Another buyer has agreed a price for this number.' : 'Payment and handover are agreed in the chat.')}</p>`}</div>
       </div></div></section>
     ${more.length ? `<section class="shelf"><div class="in"><h2>${t('More plates')}</h2><ul class="grid">${more.map(card).join('')}</ul></div></section>` : ''}`;
+  paintLot();
 }
 
 // ---- About us and Contact us ----
@@ -146,7 +150,7 @@ const STORY = [
 ];
 
 // ---- Buyer chat ----
-const chat = { open: false, about: null, kind: '', data: { name: null, messages: [], unread: 0 }, last: null };
+const chat = { open: false, about: null, kind: '', data: { name: null, messages: [], unread: 0 }, last: null, then: null };
 
 async function loadChat() {
   const known = chat.data.name;
@@ -156,12 +160,15 @@ async function loadChat() {
   paintChat();
 }
 
+// Changes when a message arrives or an offer is answered.
+const chatKey = (messages) => messages.map((m) => m.id + (m.event?.status ?? '') + (m.event?.sold ?? '')).join();
+
 function paintChat() {
   const { name, messages, unread } = chat.data;
   const fab = $('#fab');
   if (fab) fab.innerHTML = `${t('Chat')}${unread ? ` <b>${unread}</b>` : ''}`;
   if (!chat.open || !$('#log')) return;
-  const key = `${messages.length}:${messages.at(-1)?.id}`;
+  const key = chatKey(messages);
   if (chat.last !== key) {
     chat.last = key;
     $('#log').innerHTML = messages.length ? bubbles(messages, 'buyer') : `<p class="hello">${esc(t(chat.kind === 'seller' ? 'Hi {name}! Which number are you selling, and what price do you have in mind? Come back here for the reply.' : 'Hi {name}! Which number are you after? Leave a message and come back here for the reply.', { name }))}</p>`;
@@ -192,11 +199,11 @@ function renderChat() {
         <label>${t('Phone number')}<input id="c-phone" type="tel" dir="ltr" maxlength="30" required autocomplete="tel" placeholder="059 000 0000"></label>
         <label>${t('City')}<select id="c-city" required><option value="">${t('Choose your city')}</option>${cityOptions()}<option value="other">${t('Another town or village')}</option></select></label>
         <label id="town" hidden>${t('Name of your town or village')}<input id="c-town" maxlength="40" autocomplete="address-level2"></label>
-        <button class="btn dark">${t('Start chat')}</button><p class="hint">${t('Only the shop sees these details.')}</p>
+        <button class="btn dark">${t(chat.then ? 'Continue' : 'Start chat')}</button><p class="hint">${t('Only the shop sees these details.')}</p>
       </form>`}
     </section>` : '<button class="btn" id="fab"></button>';
   if (chat.open) {
-    $('#chat-x').onclick = () => { chat.open = false; renderChat(); $('#fab').focus(); };
+    $('#chat-x').onclick = () => { chat.open = false; chat.then = null; renderChat(); $('#fab').focus(); };
     if (p) $('#unabout').onclick = () => { chat.about = null; $('.about').remove(); };
     if (!chat.data.name) {
       ['c-name', 'c-phone', 'c-city', 'c-town'].forEach((id, i) => { $(`#${id}`).value = typed[i]; });
@@ -208,8 +215,11 @@ function renderChat() {
         e.preventDefault();
         busy($('#who .btn'), async () => {
           await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: other() ? $('#c-town').value : $('#c-city').value, kind: chat.kind });
+          const next = chat.then;
+          chat.then = null;
+          if (next) chat.open = false;
           await loadChat();
-          $('#body').focus();
+          if (next) { renderChat(); next(); } else $('#body').focus();
         });
       };
       return;
@@ -232,6 +242,13 @@ function renderChat() {
   paintChat();
 }
 
+// Runs `then` once we know who the buyer is, asking for their details first if needed.
+function identify(then) {
+  if (chat.data.name) return then();
+  chat.then = then;
+  openChat(null, 'buyer');
+}
+
 function openChat(plateId = null, kind = chat.kind) {
   chat.open = true;
   chat.kind = kind;
@@ -243,6 +260,7 @@ function openChat(plateId = null, kind = chat.kind) {
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-chat]');
+  if (b) chat.then = null;
   if (b) openChat(+b.dataset.chat || null, b.dataset.kind || 'buyer');
   const shot = e.target.closest('[data-photo]');
   if (shot) openDialog(`<img src="photos/${shot.dataset.photo}.webp" alt="${t(PHOTOS[shot.dataset.photo])}">`, 'photo');

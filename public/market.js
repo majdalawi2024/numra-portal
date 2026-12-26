@@ -1,0 +1,185 @@
+// Offers, number requests and the auction, as buyers see them, plus how each step looks in a chat.
+const digits = (s) => String(s).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+const wholeNumber = (s) => { const v = digits(s).replace(/[\s,٬]/g, ''); return /^\d+$/.test(v) && +v > 0 ? +v : null; };
+
+// ---- Steps inside a chat ----
+function eventText(e) {
+  const a = e.amount == null ? '' : money(e.amount);
+  switch (e.type) {
+    case 'want': return t(a ? 'I’m looking for {n}, up to {a}' : 'I’m looking for {n}', { n: ltr(e.number), a });
+    case 'offer': return t(e.by === 'admin' ? 'The shop’s offer: {a}' : 'Offer: {a}', { a });
+    case 'accepted': return t('Offer of {a} accepted', { a });
+    case 'refused': return t('Offer of {a} refused', { a });
+    case 'cancelled': return t('The deal at {a} was cancelled', { a });
+    case 'match': return t('Good news! We have a number that fits your request.');
+    case 'join': return t('I want to bid in the auction.');
+    case 'approved': return t('You’re approved. You can bid in the auction now.');
+    case 'declined': return t('Sorry, you can’t bid in this auction.');
+    case 'outbid': return t('Someone bid more than you. Bid again before time runs out.');
+    case 'won': return t('Congratulations! You won the auction with {a}. We’ll agree on payment and handover here.', { a });
+    case 'stopped': return t('The auction was stopped.');
+    default: return '';
+  }
+}
+const OFFER_STATES = { accepted: 'Accepted', refused: 'Refused', countered: 'Answered with another offer', replaced: 'Replaced', cancelled: 'Cancelled', closed: 'Closed' };
+
+function eventActions(e, me) {
+  if (e.type === 'join' && me === 'admin') return `<a class="btn quiet" href="#admin-auction">${t('Approve or refuse')}</a>`;
+  if (e.type !== 'offer') return '';
+  const b = (act, name, cls) => `<button class="btn ${cls}" data-offer="${e.offerId}" data-act="${act}" data-amount="${e.amount}">${t(name)}</button>`;
+  if (e.status === 'open') return e.by === me ? `<small>${t('Waiting for an answer')}</small>` : b('accept', 'Accept', '') + b('counter', 'Suggest a price', 'quiet') + b('refuse', 'Refuse', 'quiet');
+  return `<small class="${e.status}">${t(OFFER_STATES[e.status])}</small>${e.status === 'accepted' && me === 'admin' && !e.sold ? b('cancel', 'Cancel the deal', 'quiet') : ''}`;
+}
+
+function askAmount(title, { value = '', hint = '', button = 'Send offer' } = {}) {
+  return new Promise((done) => {
+    openDialog(`<form id="amount"><h2>${esc(title)}</h2><label>${esc(t('Amount in {c}', { c: state.config.currency }))}<input id="a-n" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="16" required value="${value}"></label>
+      ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}<p class="error" id="a-err" role="alert"></p><div class="row"><button class="btn">${t(button)}</button></div></form>`, 'small');
+    let out = null;
+    $('#a-n').select();
+    $('#amount').onsubmit = (e) => {
+      e.preventDefault();
+      out = wholeNumber($('#a-n').value);
+      if (out) dialog.close(); else $('#a-err').textContent = t('Enter an amount in whole numbers.');
+    };
+    dialog.addEventListener('close', () => done(out), { once: true });
+  });
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-offer]');
+  if (!b) return;
+  const { offer, act } = b.dataset, a = money(+b.dataset.amount), admin = location.hash.startsWith('#admin');
+  let amount;
+  if (act === 'counter') { amount = await askAmount(t('Suggest a price'), { value: b.dataset.amount }); if (!amount) return; }
+  else if (!await ask(t({ accept: 'Accept {a}?', refuse: 'Refuse {a}?', cancel: 'Cancel the deal at {a}? The plate goes back on sale.' }[act], { a }), t({ accept: 'Accept', refuse: 'Refuse', cancel: 'Cancel the deal' }[act]), act !== 'accept')) return;
+  await busy(b, () => api('POST', `/api${admin ? '/admin' : ''}/offers/${offer}`, { action: act, amount }));
+  if (admin) { desk.plates = await api('GET', '/api/admin/plates'); await paintThread(true); } else { await loadChat(); refreshShop(); }
+});
+
+// Reloads the plate page behind the chat, so its price box is up to date.
+async function refreshShop() {
+  if (/^#plate-/.test(location.hash)) { state.plates = await api('GET', '/api/plates'); renderPlate(+location.hash.slice(7)); }
+}
+
+function makeOffer(p) {
+  identify(async () => {
+    const amount = await askAmount(t('Your offer for {p}', { p: plateLabel(p) }), { hint: p.price == null ? '' : t('The price is {a}.', { a: money(p.price) }) });
+    if (!amount) return;
+    await busy(null, async () => { await api('POST', '/api/offers', { plateId: p.id, amount }); openChat(null, 'buyer'); });
+  });
+}
+
+// ---- "Find me this number" ----
+const wantLabel = (w) => ltr([w.number, w.code].filter(Boolean).join(' '));
+const wishForm = () => `<form id="wish"><label>${t('Digits you want')}<input id="w-n" dir="ltr" maxlength="8" required autocomplete="off" inputmode="text" placeholder="1995"></label>
+  <label>${t('Letter')}<select id="w-c"><option value="">${t('Any letter')}</option>${Object.entries(CITIES).map(([l, c]) => `<option value="${l}">${l} ${t(c)}</option>`).join('')}</select></label>
+  <label>${esc(t('Most you would pay, in {c}', { c: state.config.currency }))}<input id="w-b" dir="ltr" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="${t('Optional')}"></label>
+  <button class="btn dark">${t('Find my number')}</button><p class="hint">${t('A birthday or part of a number is enough. Use ? for any digit, such as 7???7.')}</p></form><ul id="wants"></ul>`;
+
+async function loadWants() {
+  const list = chat.data.name ? await api('GET', '/api/wants').catch(() => []) : [];
+  if (!$('#wants')) return;
+  $('#wants').innerHTML = list.map((w) => `<li><b>${esc(wantLabel(w))}</b>${w.budget ? `<span>${esc(t('up to {a}', { a: money(w.budget) }))}</span>` : ''}<button data-want="${w.id}" aria-label="${esc(t('Remove request {p}', { p: wantLabel(w) }))}">×</button></li>`).join('');
+  $$('[data-want]').forEach((b) => { b.onclick = () => busy(b, async () => { await api('DELETE', `/api/wants/${b.dataset.want}`); await loadWants(); }); });
+}
+
+function startWish() {
+  $('#wish').onsubmit = (e) => {
+    e.preventDefault();
+    const typedBudget = $('#w-b').value.trim(), budget = typedBudget ? wholeNumber(typedBudget) : null;
+    if (typedBudget && !budget) return toast(t('Enter an amount in whole numbers.'));
+    const body = { number: $('#w-n').value, code: $('#w-c').value, budget };
+    identify(() => busy($('#wish .btn'), async () => {
+      await api('POST', '/api/wants', body);
+      if ($('#wish')) { $('#w-n').value = ''; $('#w-b').value = ''; }
+      toast(t('We’re looking. The answer will come in your chat.'));
+      await Promise.all([loadWants(), loadChat()]);
+    }));
+  };
+  loadWants();
+}
+function goToWish() {
+  const typed = digits(filters.q).replace(/[^\d?]/g, '');
+  if (typed) $('#w-n').value = typed;
+  $('.wish').scrollIntoView();
+  $('#w-n').focus({ preventScroll: true });
+}
+
+// ---- Auction ----
+let clockGap = 0; // How far this device's clock is from the server's.
+async function loadAuction() {
+  const a = await api('GET', '/api/auction').catch(() => ({}));
+  state.auction = a.id ? a : null;
+  if (a.now) clockGap = a.now - Date.now();
+}
+const leftOf = (endsAt) => Math.max(0, endsAt - Date.now() - clockGap);
+function clock(endsAt) {
+  const s = Math.floor(leftOf(endsAt) / 1000), two = (n) => String(n).padStart(2, '0');
+  return [[Math.floor(s / 86400), 'days'], [two(Math.floor(s / 3600) % 24), 'hours'], [two(Math.floor(s / 60) % 60), 'min'], [two(s % 60), 'sec']]
+    .map(([n, name]) => `<span><b>${n}</b>${t(name)}</span>`).join('');
+}
+const clockBox = (a) => `<div class="clock" data-ends="${a.endsAt}" role="timer" aria-label="${t('Time left')}">${clock(a.endsAt)}</div>`;
+setInterval(() => $$('.clock').forEach((c) => {
+  c.innerHTML = clock(+c.dataset.ends);
+  c.classList.toggle('soon', leftOf(+c.dataset.ends) < 120_000);
+}), 1000);
+
+const bidLine = (a) => `<p class="bid"><span>${t(a.top == null ? 'Starting price' : a.live ? 'Highest bid' : 'Winning bid')}</span><strong>${esc(money(a.top ?? a.startPrice))}</strong></p>`;
+function spotlight() {
+  const a = state.auction, p = a?.live && state.plates.find((x) => x.id === a.plateId);
+  return p ? `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts"><h2>${t('Auction of the week')}</h2>${clockBox(a)}${bidLine(a)}<a class="btn" href="#plate-${p.id}">${t('See the auction')}</a></div></div>` : '';
+}
+
+function lot(a) {
+  const leading = a.bids[0]?.mine;
+  const p = state.plates.find((x) => x.id === a.plateId);
+  let act;
+  if (!a.live) act = `<p class="note">${t(a.top == null ? 'The auction ended without a bid.' : leading ? 'You won! Open your chat to agree on payment and handover.' : 'The auction has ended.')}</p>`;
+  else if (a.me === 'approved') act = leading ? `<p class="note good">${t('You have the highest bid.')}</p>`
+    : `<div class="row"><button class="btn dark" data-bid="${a.next}">${esc(t('Bid {a}', { a: money(a.next) }))}</button><button class="btn quiet" data-bid="">${t('Bid more')}</button></div>`;
+  else if (a.me === 'pending') act = `<p class="note">${t('Waiting for the shop to approve you. We’ll tell you in the chat.')}</p>`;
+  else if (a.me === 'refused') act = `<p class="note">${t('Sorry, you can’t bid in this auction.')}</p>`;
+  else act = `<button class="btn dark" id="join">${t('Join the auction')}</button>`;
+  return `${a.live ? clockBox(a) : ''}${bidLine(a)}${act}
+    ${a.bids.length ? `<ol class="bids">${a.bids.map((b) => `<li class="${b.mine ? 'mine' : ''}"><span>${b.mine ? t('You') : t('Bidder {n}', { n: b.who })}</span><b>${esc(money(b.amount))}</b><time>${esc(when(b.at))}</time></li>`).join('')}</ol>` : ''}
+    ${a.live ? `<ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${t('The shop approves every bidder. Any deposit is agreed in the chat.')}</li><li>${t('A bid in the last 2 minutes adds 2 minutes.')}</li></ul>` : ''}
+    <div class="row"><button class="btn quiet" data-chat="${p.id}">${t('Ask a question')}</button><button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>`;
+}
+
+let lotKey = '';
+function paintLot() {
+  const a = state.auction, box = $('#lot');
+  if (!box || !a) return;
+  const { now, ...rest } = a, key = JSON.stringify([rest, lang]);
+  if (key === lotKey && box.innerHTML) return;
+  lotKey = key;
+  box.innerHTML = lot(a);
+  if ($('#join')) $('#join').onclick = () => identify(() => busy($('#join'), async () => {
+    state.auction = await api('POST', `/api/auction/${a.id}/join`, {});
+    paintLot();
+    loadChat().catch(() => {});
+  }));
+  $$('[data-bid]', box).forEach((b) => { b.onclick = async () => {
+    const amount = +b.dataset.bid || await askAmount(t('Your bid'), { value: a.next, hint: t('The lowest bid now is {a}.', { a: money(a.next) }), button: 'Continue' });
+    if (!amount || !await ask(t('Bid {a}?', { a: money(amount) }), t('Place bid'), false)) return;
+    await busy(null, async () => { state.auction = await api('POST', `/api/auction/${a.id}/bid`, { amount }); toast(t('Your bid is in. You have the highest bid.')); });
+    if (state.auction.bids[0]?.mine !== true) await loadAuction();
+    paintLot();
+  }; });
+}
+
+async function refreshAuction() {
+  const before = state.auction;
+  if (!before?.live || !($('#lot') || $('#spot'))) return;
+  await loadAuction();
+  paintLot();
+  if ($('#spot') && JSON.stringify([before.top, before.endsAt, before.live]) !== JSON.stringify([state.auction?.top, state.auction?.endsAt, state.auction?.live])) $('#spot').innerHTML = spotlight();
+}
+
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-share]'), o = e.target.closest('[data-make-offer]');
+  if (s) openShare([...(location.hash.startsWith('#admin') ? desk.plates : state.plates)].find((p) => p.id === +s.dataset.share));
+  if (o) makeOffer(state.plates.find((p) => p.id === +o.dataset.makeOffer));
+  if (e.target.closest('[data-wish]')) { if ($('#wish')) goToWish(); else location.hash = 'plates'; }
+});

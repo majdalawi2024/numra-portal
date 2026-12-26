@@ -27,10 +27,11 @@ async function route() {
       chat.open = false;
       $('#chat').innerHTML = '';
       if (!state.admin) return renderLogin();
-      await ({ 'admin-plates': renderAdminPlates, 'admin-chats': renderAdminChats, 'admin-settings': renderAdminSettings }[hash] || renderDashboard)();
+      await ({ 'admin-plates': renderAdminPlates, 'admin-wants': renderAdminWants, 'admin-chats': renderAdminChats, 'admin-auction': renderAdminAuction, 'admin-settings': renderAdminSettings }[hash] || renderDashboard)();
     } else {
       if (hash === 'main') return;
-      state.plates = await api('GET', '/api/plates');
+      [state.plates] = await Promise.all([api('GET', '/api/plates'), loadAuction()]);
+      lotKey = '';
       if (mine !== turn) return;
       const id = hash.match(/^plate-(\d+)$/)?.[1];
       if (id) renderPlate(+id);
@@ -58,10 +59,12 @@ addEventListener('hashchange', () => { if (dialog.open) dialog.close(); route();
   const buyer = () => !location.hash.startsWith('#admin');
   loadChat().catch(() => {});
   poll(async () => { if (buyer() && chat.open) await loadChat(); }, 3000, () => true);
+  poll(async () => { if (buyer()) await refreshAuction(); }, 2500, () => true);
   poll(async () => { if (buyer() && !chat.open) await loadChat(); }, 15000, () => true);
   poll(async () => {
     if (buyer() || !state.admin) return;
     await refreshChats();
+    if (location.hash === '#admin-auction') return refreshAdminAuction();
     if (location.hash !== '#admin-chats') return;
     if (!$('#people')) { if (desk.chats.length) await renderAdminChats(); return; }
     paintPeople();

@@ -22,6 +22,10 @@ In **Admin > Settings** you can change the shop name, the currency and the OpenA
 - **Prices**: whole numbers. A hidden price shows as "Ask for price" and is never sent to buyers.
 - **Languages**: Arabic and English. Visitors start in their browser's language and can switch at the top. Arabic text lives in `public/lang.js`.
 - **Chat**: buyers give their name, phone number and city before the first message, and only the admin can see them. A buyer's chat stays with the browser they started it in.
+- **Share**: every plate has a button that makes a tall picture for TikTok and stories or a square one for WhatsApp. The shop's address and link are added only on the live HTTPS site.
+- **Requests**: buyers ask for digits you don't have. *Admin > Requests* shows which of your plates fit.
+- **Offers**: accept, refuse or suggest a price in the chat. An accepted offer reserves the plate until you mark it as sold or cancel the deal.
+- **Auction**: one at a time. You approve each bidder, and a bid in the last 2 minutes adds 2 minutes. The portal takes no payments, so deposits are agreed outside it.
 
 ## Put it online
 

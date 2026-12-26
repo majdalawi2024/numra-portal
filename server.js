@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { openDb, getSetting, setSetting, setLogin, checkUsername, checkPassword, sha, token } from './lib/db.js';
 import { paintScene } from './lib/ai.js';
+import { addMarket } from './lib/market.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const DAY = 86_400_000;
@@ -66,6 +67,10 @@ export function createApp({ dataDir, trustProxy = false }) {
   const get = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
+  const tx = (work) => {
+    db.exec('BEGIN IMMEDIATE');
+    try { const out = work(); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
 
   // Simple in-memory limiter: `max` hits per `ms` for each key.
   const hits = new Map();
@@ -82,16 +87,26 @@ export function createApp({ dataDir, trustProxy = false }) {
   const adminPlate = (p) => ({
     id: p.id, code: p.code, number: p.number, note: p.note, style: p.style, picture: p.picture,
     scene: p.scene, image: p.image, price: p.price, showPrice: !!p.show_price, visible: !!p.visible,
-    sold: p.sold_at != null, soldAt: p.sold_at, createdAt: p.created_at,
+    sold: p.sold_at != null, soldAt: p.sold_at, soldPrice: p.sold_price, createdAt: p.created_at,
   });
-  // What buyers may see: a hidden price never leaves the server.
+  const withDeal = (p) => ({ ...p, auction: !!market.liveAuction(p.id), reserved: !p.sold && !!market.deal(p.id) });
+  // What buyers may see: a hidden price, or what a plate sold for, never leaves the server.
   const publicPlate = (p) => {
-    const { price, showPrice, visible, soldAt, ...rest } = adminPlate(p);
-    return { ...rest, price: showPrice ? price : null };
+    const { price, showPrice, visible, soldAt, soldPrice, ...rest } = adminPlate(p);
+    return withDeal({ ...rest, price: showPrice ? price : null });
   };
   const message = (m) => ({
-    id: m.id, from: m.sender, body: m.body, plateId: m.plate_id, plateLabel: m.plate_label, at: m.created_at,
+    id: m.id, from: m.sender, body: m.body, plateId: m.plate_id, plateLabel: m.plate_label, at: m.created_at, event: eventOf(m),
   });
+  // Offers and other steps are messages too. `event` lets the page show them in the reader's language, with an offer's latest state.
+  function eventOf(m) {
+    if (!m.event) return null;
+    const e = JSON.parse(m.event);
+    if (e.type !== 'offer') return e;
+    const o = get('SELECT o.by, o.status, p.sold_at FROM offers o JOIN plates p ON p.id = o.plate_id WHERE o.id = ?', e.offerId);
+    const closed = o?.status === 'open' && (o.sold_at != null || market.deal(m.plate_id) || market.liveAuction(m.plate_id));
+    return { ...e, by: m.sender, status: closed || !o ? 'closed' : o.status, sold: o?.sold_at != null };
+  }
   const config = () => ({
     shopName: getSetting(db, 'shopName'), currency: getSetting(db, 'currency'),
     ...Object.fromEntries(Object.keys(PAGE_TEXT).map((k) => [k, getSetting(db, k) ?? ''])),
@@ -105,8 +120,12 @@ export function createApp({ dataDir, trustProxy = false }) {
     if (!STYLES.includes(v.style)) fail(400, 'Pick a lettering colour.');
     if (!SCENES.includes(v.scene)) fail(400, 'Pick a scene.');
     if (!['drawn', 'ai', 'upload'].includes(v.picture)) fail(400, 'Pick a picture type.');
-    let price = v.price === '' || v.price == null ? null : Number(v.price);
-    if (price !== null && (!Number.isInteger(price) || price < 0 || price > 1e12)) fail(400, 'Price must be a whole number.');
+    const priceOf = (x) => {
+      const n = x === '' || x == null ? null : Number(x);
+      if (n !== null && (!Number.isInteger(n) || n < 0 || n > 1e12)) fail(400, 'Price must be a whole number.');
+      return n;
+    };
+    const price = priceOf(v.price);
     let image = null;
     if (v.picture !== 'drawn') {
       image = v.image;
@@ -117,9 +136,12 @@ export function createApp({ dataDir, trustProxy = false }) {
     for (const k of ['showPrice', 'visible', 'sold']) if (typeof v[k] !== 'boolean') fail(400, `${k} must be true or false.`);
     const twin = get('SELECT id FROM plates WHERE code = ? AND number = ? AND id != ?', code, number, old?.id ?? 0);
     if (twin) fail(409, 'That plate is already listed.');
+    if (old && (v.sold || !v.visible || code !== old.code || number !== old.number) && market.liveAuction(old.id)) fail(409, 'This plate is in the auction. Stop the auction first.');
+    // A plate that has just sold takes the agreed price, if there was an offer or auction.
+    const soldPrice = !v.sold ? null : b.soldPrice !== undefined ? priceOf(b.soldPrice) : old?.sold_at ? old.sold_price : (old && market.deal(old.id)?.price) ?? null;
     return {
       code, number, note: text(v.note, 'Note', 300), style: v.style, picture: v.picture, scene: v.scene, image, price,
-      show_price: +v.showPrice, visible: +v.visible, sold_at: v.sold ? (old?.sold_at ?? Date.now()) : null,
+      show_price: +v.showPrice, visible: +v.visible, sold_at: v.sold ? (old?.sold_at ?? Date.now()) : null, sold_price: soldPrice,
     };
   }
 
@@ -154,12 +176,26 @@ export function createApp({ dataDir, trustProxy = false }) {
     return message(get('SELECT * FROM messages WHERE id = ?', lastInsertRowid));
   }
 
+  // A step such as an offer, saved in the chat. It leaves unread counts alone, so nobody misses a message because of one.
+  function notify(buyerId, sender, event, plate = null) {
+    const amount = event.amount == null ? '' : `${event.amount} ${getSetting(db, 'currency')}`;
+    const body = {
+      want: `Looking for ${event.number}${amount && `, up to ${amount}`}`, match: 'We have a number that fits your request.',
+      offer: `Offer: ${amount}`, accepted: `Offer of ${amount} accepted`, refused: `Offer of ${amount} refused`, cancelled: `The deal at ${amount} was cancelled`,
+      join: 'I want to bid in the auction.', approved: 'You can bid in the auction now.', declined: 'You can’t bid in this auction.',
+      outbid: 'Someone bid more than you.', won: `You won the auction with ${amount}.`, stopped: 'The auction was stopped.',
+    }[event.type];
+    run('INSERT INTO messages (buyer_id, sender, body, plate_id, plate_label, event, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      buyerId, sender, body, plate?.id ?? null, plate ? label(plate) : null, JSON.stringify(event), Date.now());
+  }
+
   const thread = (id) => all('SELECT * FROM (SELECT * FROM messages WHERE buyer_id = ? ORDER BY id DESC LIMIT 300) ORDER BY id', id).map(message);
 
   // ---- Routes. `admin: true` needs a signed-in admin. ----
   const routes = [];
   const route = (method, path, handler, opts = {}) =>
     routes.push({ method, re: new RegExp(`^${path.replace(/:id/g, '(\\d+)')}$`), handler, ...opts });
+  const market = addMarket({ route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
 
   route('GET', '/api/config', () => config());
   route('GET', '/api/plates', () =>
@@ -219,23 +255,24 @@ export function createApp({ dataDir, trustProxy = false }) {
   });
 
   const A = { admin: true };
-  route('GET', '/api/admin/plates', () => all('SELECT * FROM plates ORDER BY id DESC').map(adminPlate), A);
+  route('GET', '/api/admin/plates', () => all('SELECT * FROM plates ORDER BY id DESC').map((p) => withDeal(adminPlate(p))), A);
   route('POST', '/api/admin/plates', ({ body }) => {
     const p = plateInput(body);
     p.created_at = Date.now();
     const keys = Object.keys(p);
     const r = run(`INSERT INTO plates (${keys}) VALUES (${keys.map(() => '?')})`, ...Object.values(p));
-    return adminPlate(plateOr404(r.lastInsertRowid));
+    return withDeal(adminPlate(plateOr404(r.lastInsertRowid)));
   }, A);
   route('PATCH', '/api/admin/plates/:id', async ({ body, id }) => {
     const old = plateOr404(id);
     const p = plateInput(body, old);
     run(`UPDATE plates SET ${Object.keys(p).map((k) => `${k} = ?`)} WHERE id = ?`, ...Object.values(p), old.id);
     if (old.image !== p.image) await dropImage(old.image);
-    return adminPlate(plateOr404(id));
+    return withDeal(adminPlate(plateOr404(id)));
   }, A);
   route('DELETE', '/api/admin/plates/:id', async ({ id }) => {
     const old = plateOr404(id);
+    if (market.liveAuction(old.id)) fail(409, 'This plate is in the auction. Stop the auction first.');
     run('DELETE FROM plates WHERE id = ?', old.id);
     await dropImage(old.image);
     return { ok: true };
@@ -251,11 +288,11 @@ export function createApp({ dataDir, trustProxy = false }) {
   }, A);
 
   route('GET', '/api/admin/chats', () => all(`
-    SELECT b.id, b.name, b.city, b.kind, m.body, m.sender, coalesce(m.created_at, b.created_at) AS at,
+    SELECT b.id, b.name, b.city, b.kind, m.body, m.event, m.sender, coalesce(m.created_at, b.created_at) AS at,
       (SELECT count(*) FROM messages x WHERE x.buyer_id = b.id AND x.sender = 'buyer' AND x.id > b.admin_seen) AS unread
     FROM buyers b LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE buyer_id = b.id)
     ORDER BY at DESC, m.id DESC LIMIT 200`)
-    .map((c) => ({ id: c.id, name: c.name, city: c.city, kind: c.kind, last: c.body, lastFrom: c.sender, at: c.at, unread: c.unread })), A);
+    .map((c) => ({ id: c.id, name: c.name, city: c.city, kind: c.kind, last: c.body, lastEvent: c.event && { ...JSON.parse(c.event), by: c.sender }, lastFrom: c.sender, at: c.at, unread: c.unread })), A);
   route('GET', '/api/admin/chats/:id', ({ id }) => {
     const b = buyerOr404(id);
     return { id: b.id, name: b.name, phone: b.phone, city: b.city, kind: b.kind, messages: thread(b.id) };
@@ -266,7 +303,9 @@ export function createApp({ dataDir, trustProxy = false }) {
     return { ok: true };
   }, A);
   route('DELETE', '/api/admin/chats/:id', ({ id }) => {
-    run('DELETE FROM buyers WHERE id = ?', buyerOr404(id).id);
+    const b = buyerOr404(id);
+    if (get("SELECT 1 FROM bids JOIN auctions a ON a.id = auction_id WHERE buyer_id = ? AND a.status = 'live'", b.id)) fail(409, 'This person has a bid in the auction. Delete the chat after it ends.');
+    run('DELETE FROM buyers WHERE id = ?', b.id);
     return { ok: true };
   }, A);
 
@@ -347,6 +386,7 @@ export function createApp({ dataDir, trustProxy = false }) {
         if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send a JSON object.');
       }
     }
+    market.settle();
     const setCookies = [];
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     // On Fly.io the last X-Forwarded-For entry is the app's own address, so use Fly's header there.

@@ -20,7 +20,7 @@ function renderLogin() {
 const adminShell = (tab, body) => {
   const unread = desk.chats.reduce((n, c) => n + c.unread, 0);
   $('#main').innerHTML = `<section class="desk"><div class="in"><nav class="tabs" aria-label="Admin">
-    ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-settings', 'Settings']].map(([h, n]) =>
+    ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-wants', 'Requests'], ['admin-auction', 'Auction'], ['admin-settings', 'Settings']].map(([h, n]) =>
       `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t(n)}${h === 'admin-chats' ? `<b id="unread" ${unread ? '' : 'hidden'}>${unread}</b>` : ''}</a>`).join('')}
     <button class="btn quiet" id="out">${t('Sign out')}</button></nav>${desk.settings.starterLogin ? `<p class="warn">${t('You are still using the starter password. Change it before the portal goes online.')} <a href="#admin-settings">${t('Change it')}</a></p>` : ''}${body}</div></section>`;
   $('#out').onclick = () => busy($('#out'), async () => { await api('POST', '/api/logout', {}); state.admin = false; location.hash = 'plates'; });
@@ -32,6 +32,8 @@ async function refreshChats() {
   if (el) { el.hidden = !n; el.textContent = n; }
 }
 
+const stateOf = (p) => (p.sold ? 'Sold' : p.auction ? 'In the auction' : p.reserved ? 'Reserved' : p.visible ? 'For sale' : 'Hidden');
+
 // ---- Dashboard ----
 const DAY = 864e5;
 const days = (ms) => ms < DAY ? t('less than a day') : new Intl.NumberFormat(locale(), { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(Math.floor(ms / DAY));
@@ -41,9 +43,10 @@ async function renderDashboard() {
   [desk.plates, desk.settings] = await Promise.all([api('GET', '/api/admin/plates'), api('GET', '/api/admin/settings'), refreshChats()]);
   const age = (p) => (p.sold ? p.soldAt : Date.now()) - p.createdAt;
   const sold = desk.plates.filter((p) => p.sold), listed = desk.plates.filter((p) => !p.sold && p.visible), hidden = desk.plates.filter((p) => !p.sold && !p.visible);
-  const worth = (list) => list.reduce((n, p) => n + (p.price ?? 0), 0);
+  const worthOf = (p) => (p.sold ? p.soldPrice ?? p.price : p.price);
+  const worth = (list) => list.reduce((n, p) => n + (worthOf(p) ?? 0), 0);
   const notes = (...list) => list.filter(Boolean).join(' · ');
-  const unpriced = (list) => { const a = list.filter((p) => p.price == null).length; return a && t('{a} without a price', { a }); };
+  const unpriced = (list) => { const a = list.filter((p) => worthOf(p) == null).length; return a && t('{a} without a price', { a }); };
   const tile = (name, value, sub, cls = '') => `<div class="tile ${cls}"><dt>${t(name)}</dt><dd>${esc(value)}</dd>${sub ? `<dd class="sub">${esc(sub)}</dd>` : ''}</div>`;
   const small = (n) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
@@ -72,9 +75,9 @@ async function renderDashboard() {
         <li tabindex="0" data-tip="${esc(p.price == null ? t('No price set') : money(p.price))}"><b><bdi>${esc(plateLabel(p))}</bdi></b><span><i style="width:${Math.max(age(p) / longest * 100, 1)}%"></i></span><em>${days(age(p))}</em></li>`).join('')}</ul>` : `<p class="none">${t('No plates are on sale right now.')}</p>`}</section></div>
     <div class="bar"><h2>${t(rows.length ? 'All plates' : 'No plates yet')}</h2><a class="btn" href="#admin-plates">${t(rows.length ? 'Manage plates' : 'List your first plate')}</a></div>
     ${rows.length ? `<table class="ledger"><thead><tr>${['Plate', 'Status', 'Price', 'Listed on', 'Time on sale'].map((h) => `<th scope="col">${t(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((p) => `<tr>
-      <th scope="row"><div class="frame">${platePicture(p)}</div><bdi>${esc(plateLabel(p))}</bdi></th><td><span class="state ${p.sold ? 'sold-out' : p.visible ? 'live' : ''}">${t(p.sold ? 'Sold' : p.visible ? 'For sale' : 'Hidden')}</span></td><td>${p.price == null ? t('No price set') : esc(money(p.price))}</td>
+      <th scope="row"><div class="frame">${platePicture(p)}</div><bdi>${esc(plateLabel(p))}</bdi></th><td><span class="state ${p.sold ? 'sold-out' : p.visible ? 'live' : ''}">${t(stateOf(p))}</span></td><td>${worthOf(p) == null ? t('No price set') : esc(money(worthOf(p)))}</td>
       <td>${esc(new Date(p.createdAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td>${esc(p.sold ? t('sold in {a}', { a: days(age(p)) }) : days(age(p)))}</td></tr>`).join('')}</tbody></table>
-    <p class="hint">${t('Sold value adds up the prices of your sold plates. If a plate sold for a different amount, edit its price.')}</p>` : ''}`);
+    <p class="hint">${t('Sold value uses what each plate sold for. If you didn’t enter that, it uses the listed price.')}</p>` : ''}`);
 }
 
 // ---- Plates ----
@@ -90,10 +93,10 @@ function paintAdminPlates() {
     ${desk.plates.length ? `<ul class="stock">${desk.plates.map((p) => `
       <li data-id="${p.id}" class="${p.visible ? '' : 'off'}">
         <div class="frame">${platePicture(p)}</div>
-        <div class="what"><h2><bdi>${esc(plateLabel(p))}</bdi></h2><p>${p.price == null ? t('No price set') : esc(money(p.price)) + (p.showPrice ? '' : ` (${t('price hidden')})`)}</p></div>
+        <div class="what"><h2><bdi>${esc(plateLabel(p))}</bdi></h2><p>${p.price == null ? t('No price set') : esc(money(p.price)) + (p.showPrice ? '' : ` (${t('price hidden')})`)}</p>${p.auction || p.reserved ? `<p class="state live">${t(stateOf(p))}</p>` : ''}</div>
         <label class="switch"><input type="checkbox" data-set="visible" ${p.visible ? 'checked' : ''}><i></i>${t('Show in shop')}</label>
         <label class="switch"><input type="checkbox" data-set="sold" ${p.sold ? 'checked' : ''}><i></i>${t('Sold')}</label>
-        <button class="btn quiet" data-edit>${t('Edit')}</button>
+        <div class="row"><button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn quiet" data-edit>${t('Edit')}</button></div>
       </li>`).join('')}</ul>` : `<p class="lead">${t('Add the number, choose a picture and set a price. It appears in the shop as soon as you save it.')}</p>`}`);
   $('#add').onclick = () => editPlate();
   $$('.stock li').forEach((li) => {
@@ -147,6 +150,7 @@ function editPlate(old) {
       <label class="switch"><input type="checkbox" id="showPrice" ${p.showPrice ? 'checked' : ''}><i></i>${t('Show the price to buyers')}</label>
       <label class="switch"><input type="checkbox" id="visible" ${p.visible ? 'checked' : ''}><i></i>${t('Show this plate in the shop')}</label>
       <label class="switch"><input type="checkbox" id="sold" ${p.sold ? 'checked' : ''}><i></i>${t('Sold')}</label>
+      ${old?.sold ? `<label id="sold-for">${esc(t('Sold for, in {c}', { c: state.config.currency }))}<input id="soldPrice" inputmode="numeric" value="${p.soldPrice ?? ''}" placeholder="${p.price ?? ''}" autocomplete="off"></label>` : ''}
       <label>${t('Note for buyers')}<textarea id="note" rows="2" maxlength="300">${esc(p.note)}</textarea></label>
     </div></div>
     <p class="error" id="err" role="alert"></p>
@@ -187,12 +191,19 @@ function editPlate(old) {
     if (!/^\d*$/.test(price)) { $('#err').textContent = t('Price must be a whole number.'); return; }
     const { code, number, note, style, picture: pic, scene, image, showPrice, visible, sold } = p;
     const body = { code, number, note, style, picture: pic, scene, image, showPrice, visible, sold, price: price ? +price : null };
+    if ($('#soldPrice') && sold) {
+      const got = $('#soldPrice').value.trim();
+      body.soldPrice = got ? wholeNumber(got) : null;
+      if (got && !body.soldPrice) { $('#err').textContent = t('Price must be a whole number.'); return; }
+    }
     $('#save').disabled = true;
     try {
       const saved = await (old ? api('PATCH', `/api/admin/plates/${old.id}`, body) : api('POST', '/api/admin/plates', body));
       dialog.close();
       toast(t(old ? '{p} is saved' : visible ? '{p} is in the shop' : '{p} is saved, but hidden', { p: plateLabel(saved) }));
       await renderAdminPlates();
+      const n = old ? 0 : await wantedBy(saved.id);
+      if (n) { location.hash = 'admin-wants'; toast(t('{p} fits a number someone asked for', { p: plateLabel(saved) })); }
     } catch (err) {
       if ($('#err')) { $('#err').textContent = t(err.message); $('#save').disabled = false; } else toast(t(err.message));
     }
@@ -220,7 +231,7 @@ function paintPeople() {
   if (!box) return;
   $('.inbox').classList.toggle('reading', !!desk.chatId);
   box.innerHTML = desk.chats.map((c) => `<li><button data-id="${c.id}" ${c.id === desk.chatId ? 'aria-current="true"' : ''}>
-    <strong><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</strong>${c.unread ? `<b>${c.unread}</b>` : ''}<span>${!c.last ? t('No message yet') : c.lastFrom === 'admin' ? `${t('You:')} ` : ''}<bdi>${esc(c.last ?? '')}</bdi></span></button></li>`).join('');
+    <strong><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</strong>${c.unread ? `<b>${c.unread}</b>` : ''}<span>${!c.last ? t('No message yet') : c.lastFrom === 'admin' ? `${t('You:')} ` : ''}<bdi>${esc((c.lastEvent && eventText(c.lastEvent)) || c.last || '')}</bdi></span></button></li>`).join('');
   $$('button', box).forEach((b) => { b.onclick = () => { desk.chatId = +b.dataset.id; paintPeople(); paintThread(true); }; });
 }
 
@@ -233,7 +244,7 @@ async function paintThread(full) {
   if (id !== desk.chatId || !$('#thread')) return;
   const plateId = c.messages.findLast((m) => m.plateId)?.plateId;
   const p = desk.plates.find((x) => x.id === plateId);
-  const key = `${id}:${c.messages.at(-1)?.id}`;
+  const key = `${id}:${chatKey(c.messages)}`;
   if (!full && desk.last === key) return;
   const draft = full && box.dataset.id !== String(id) ? '' : $('#reply')?.value ?? '';
   const focused = document.activeElement?.id === 'reply';

@@ -3,7 +3,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const api = (method, path, body) => window.NoorApi.call(method, path, body);
 
-const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], admin: false };
+const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], auction: null, admin: false };
 
 function money(n) {
   try {
@@ -53,17 +53,17 @@ function openDialog(html, cls = '') {
 }
 dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
 
-function ask(question, yes) {
+function ask(question, yes, danger = true) {
   return new Promise((done) => {
-    openDialog(`<h2>${esc(question)}</h2><div class="row"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn quiet" data-close>${t('Cancel')}</button></div>`, 'small');
+    openDialog(`<h2>${esc(question)}</h2><div class="row"><button class="btn ${danger ? 'danger' : ''}" id="yes">${esc(yes)}</button><button class="btn quiet" data-close>${t('Cancel')}</button></div>`, 'small');
     $('#yes').onclick = () => { done(true); dialog.close(); };
     dialog.addEventListener('close', () => done(false), { once: true });
   });
 }
 
 const bubbles = (messages, me) => messages.map((m) => `
-  <div class="msg ${m.from === me ? 'me' : ''}">${m.plateLabel ? `<span class="tag">${esc(t('About {p}', { p: ltr(m.plateLabel) }))}</span>` : ''}
-  <p dir="auto">${esc(m.body)}</p><time>${esc(when(m.at))}</time></div>`).join('');
+  <div class="msg ${m.from === me ? 'me' : ''}">${m.plateLabel ? `<${me === 'buyer' ? `a href="#plate-${m.plateId}"` : 'span'} class="tag">${esc(t('About {p}', { p: ltr(m.plateLabel) }))}</${me === 'buyer' ? 'a' : 'span'}>` : ''}
+  <p dir="auto">${esc(m.event ? eventText(m.event) || m.body : m.body)}</p>${m.event ? `<div class="steps">${eventActions(m.event, me)}</div>` : ''}<time>${esc(when(m.at))}</time></div>`).join('');
 
 // Repeats `job` while `alive` is true and the page is visible.
 function poll(job, ms, alive) {
