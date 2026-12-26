@@ -111,9 +111,9 @@ const photo = (name) => `<button class="shot" data-photo="${name}" aria-label="$
 function renderAbout() {
   const own = state.config[lang === 'ar' ? 'aboutAr' : 'aboutEn'] || state.config.aboutEn || state.config.aboutAr;
   const story = own ? own.split(/\n+/).map(esc) : STORY.map((x) => t(x));
-  $('#main').innerHTML = `<section class="founder"><h1>${t('Noor Majdalawi')}</h1><div class="stage"><img src="photos/garage-back.webp" alt="">
+  $('#main').innerHTML = `<section class="founder"><h1 aria-label="${t('About us')}: Numra نمرة"><img src="logo.svg" alt=""><span aria-hidden="true">NUMRA</span></h1><div class="stage"><img src="photos/garage-back.webp" alt="">
       <img src="photos/garage-front.webp" alt="${t('Noor holding two plates beside a grey BMW in a garage')}"></div>
-      <p class="role">${t('Founder and CEO of Numra')}</p></section>
+      <p class="role"><strong>${t('Noor Majdalawi')}</strong>${t('Founder and CEO of Numra')}</p></section>
     <section class="story in"><p class="lede" dir="auto">${story[0]}</p>
       <div class="split">${photo('shop')}<div class="facts">${story.slice(1).map((x) => `<p dir="auto">${x}</p>`).join('')}<a class="btn" href="#plates">${t('See the plates')}</a></div></div>
       <div class="reel">${['gti', 'range', 'x5'].map(photo).join('')}</div></section>`;
