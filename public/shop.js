@@ -104,6 +104,7 @@ function renderPlate(id) {
 const PHOTOS = {
   shop: 'Noor Majdalawi at a shop counter with seven special number plates', gti: 'Noor holding plate 66616 N beside a black Golf GTI',
   range: 'Noor holding two plates beside a black Range Rover', x5: 'Noor holding plate 99889 H beside a black BMW X5',
+  pair: 'A gold Volkswagen and a white BMW with special number plates', tiguan: 'A black Volkswagen with a special number plate',
 };
 const photo = (name) => `<button class="shot" data-photo="${name}" aria-label="${t('Enlarge photo')}"><img src="photos/${name}.webp" alt="${t(PHOTOS[name])}"></button>`;
 
@@ -128,15 +129,13 @@ function renderContact() {
     c.address && ['Address', `<span dir="auto">${esc(c.address)}</span>`],
   ].filter(Boolean);
   const pick = (kind, name, line) => `<button class="pick ${kind}" data-chat data-kind="${kind}"><strong>${t(name)}</strong><span>${t(line)}</span></button>`;
-  $('#main').innerHTML = `<section class="one page"><div class="in"><div class="duo mid">
-    <div class="facts"><h1>${t('Contact us')}</h1><p>${t('Choose one and a chat opens. We answer there, and you can come back any time to read the reply.')}</p>
-      <div class="picks">${pick('buyer', 'Buyer', 'I’m looking for a special number')}${pick('seller', 'Seller', 'I have a number to sell')}</div>
-      ${ways.length ? `<dl>${ways.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div>
-    ${photo('range')}</div>
-    <div class="duo sell"><div class="facts"><h2>${t('Want to sell your number plate?')}</h2>
+  $('#main').innerHTML = `<section class="meet"><div class="in"><h1>${t('Contact us')}</h1><p>${t('Choose one and a chat opens. We answer there, and you can come back any time to read the reply.')}</p></div>
+      <img src="photos/pair.webp" alt="${t(PHOTOS.pair)}">
+      <div class="in"><div class="picks">${pick('buyer', 'Buyer', 'I’m looking for a special number')}${pick('seller', 'Seller', 'I have a number to sell')}</div>
+      ${ways.length ? `<dl>${ways.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div></section>
+    <section class="page in"><div class="duo sell">${photo('tiguan')}<div class="facts"><h2>${t('Want to sell your number plate?')}</h2>
       <p>${t('If you have a special number to sell, or you want us to market it for you, contact us. Tell us the number, your city and the price you have in mind.')}</p>
-      <button class="btn" data-chat data-kind="seller">${t('Offer your number')}</button></div>
-    <div class="pics"><div class="frame">${carScene('garage', { number: 'NUMRA' })}</div><div class="frame">${carScene('night', { number: 'NUMRA' })}</div><div class="frame">${carScene('sunset', { number: 'NUMRA' })}</div></div></div></div></section>`;
+      <button class="btn" data-chat data-kind="seller">${t('Offer your number')}</button></div></div></section>`;
 }
 
 const STORY = [

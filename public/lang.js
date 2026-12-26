@@ -40,6 +40,7 @@ const AR = {
   'English text': 'النص بالإنجليزية', 'Arabic text': 'النص بالعربية', 'Enter a valid email address.': 'أدخل بريدًا إلكترونيًا صحيحًا.', 'Enter a TikTok name such as @numra.': 'أدخل اسم تيك توك مثل @numra.',
   'Start the WhatsApp number with + and the country code.': 'ابدأ رقم الواتساب بعلامة + ورمز الدولة.',
   'Choose one and a chat opens. We answer there, and you can come back any time to read the reply.': 'اختر وبتفتح المحادثة. بنرد عليك هناك، وبتقدر ترجع بأي وقت لتقرأ الرد.',
+  'A gold Volkswagen and a white BMW with special number plates': 'سيارة فولكس فاجن ذهبية وسيارة بي إم دبليو بيضاء بأرقام مميزة', 'A black Volkswagen with a special number plate': 'سيارة فولكس فاجن سوداء برقم مميز',
   Buyer: 'مشتري', Seller: 'بائع', 'I’m looking for a special number': 'بدور على رقم مميز', 'I have a number to sell': 'عندي رقم للبيع', 'Enlarge photo': 'تكبير الصورة',
   // Chat
   'Sell your number': 'بيع رقمك', 'Buy a number': 'شراء رقم', 'The number you’re selling and your price': 'الرقم اللي بدك تبيعه والسعر', 'Choose buyer or seller.': 'اختر مشتري أو بائع.',
