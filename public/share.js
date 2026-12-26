@@ -59,8 +59,7 @@ async function shareCard(p, shape) {
   g.drawImage(logo, (W - lw) / 2, tall ? 190 : 44, lw, lh);
   const s = (tall ? 940 : 860) / 520;
   g.save(); g.translate((W - 520 * s) / 2, tall ? 380 : 156); g.scale(s, s); drawPlate(g, p); g.restore();
-  const auction = state.auction?.live && state.auction.plateId === p.id;
-  const line = p.sold ? t('Sold') : auction ? t('In the auction now') : p.price == null || p.showPrice === false ? t('Ask for price') : money(p.price);
+  const line = p.sold ? t('Sold') : p.auction ? t(p.auction === 'upcoming' ? 'Auction soon' : 'In the auction now') : p.price == null || p.showPrice === false ? t('Ask for price') : money(p.price);
   g.textAlign = 'center'; g.direction = lang === 'ar' ? 'rtl' : 'ltr';
   g.fillStyle = '#fff'; g.font = `700 ${tall ? 84 : 64}px Alexandria, sans-serif`; g.fillText(line, W / 2, tall ? 705 : 428);
   if (onlineShop()) {

@@ -1,14 +1,15 @@
 // What buyers see: the hero, the plates and the chat.
 const filters = { q: '', letter: '', show: 'all', sort: 'new' };
 
-const priceTag = (p) => (p.auction && state.auction?.plateId === p.id ? money(state.auction.top ?? state.auction.startPrice) : p.price == null ? t('Ask for price') : money(p.price));
+const auctionOf = (p) => (p.auction && !p.sold ? state.auctions.find((a) => a.plateId === p.id && !a.winner) : null);
+const priceTag = (p) => (auctionOf(p) ? money(auctionOf(p).top ?? auctionOf(p).startPrice) : p.price == null ? t('Ask for price') : money(p.price));
 const squash = (s) => String(s).toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 function shownPlates() {
   const q = squash(filters.q);
   const list = state.plates.filter((p) => (!q || squash(p.number + p.code).includes(q) || squash(p.code + p.number).includes(q))
     && (!filters.letter || p.code === filters.letter)
-    && (filters.show === 'all' || (filters.show === 'sold') === p.sold));
+    && (filters.show === 'all' || (filters.show === 'auction' ? !!p.auction : filters.show === 'sold' ? p.sold : !p.sold && !p.auction)));
   const order = {
     new: (a, b) => b.id - a.id,
     low: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || b.id - a.id,
@@ -18,10 +19,10 @@ function shownPlates() {
 }
 
 const cityOf = (p) => (CITIES[p.code] ? t(CITIES[p.code]) : '');
-const frame = (p) => `<div class="frame">${platePicture(p)}${p.sold ? `<b class="stamp">${t('Sold')}</b>` : p.auction || p.reserved ? `<b class="flag">${t(p.auction ? 'Auction' : 'Reserved')}</b>` : ''}</div>`;
+const frame = (p) => `<div class="frame ${p.auction && !p.sold ? 'on-auction' : ''}">${platePicture(p)}${p.sold ? `<b class="stamp">${t('Sold')}</b>` : p.auction || p.reserved ? `<b class="flag">${t(p.auction === 'upcoming' ? 'Auction soon' : p.auction ? 'On auction' : 'Reserved')}</b>` : ''}</div>`;
 const card = (p) => `<li class="card ${p.sold ? 'sold' : ''}"><a href="#plate-${p.id}">${frame(p)}
   <div class="info"><h3 dir="ltr">${esc(plateLabel(p))}</h3><span class="${p.price == null ? 'askp' : 'price'}">${esc(priceTag(p))}</span>
-  <p>${esc(cityOf(p))}</p></div></a></li>`;
+  <p>${esc([cityOf(p), auctionOf(p) && (auctionOf(p).upcoming ? t('bidding starts {d}', { d: when(auctionOf(p).startsAt) }) : t('bidding ends {d}', { d: when(auctionOf(p).endsAt) }))].filter(Boolean).join(' · '))}</p></div></a></li>`;
 
 function heroPlate() {
   const typed = filters.q.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8);
@@ -45,7 +46,7 @@ function renderShop() {
       <div class="bar"><h2>${t('On sale now')}</h2>
         <div class="controls">
           <select id="f-letter" aria-label="${t('Letter')}"><option value="">${t('Any letter')}</option>${letters.map((l) => `<option value="${esc(l)}">${esc(l)}${CITIES[l] ? ` ${t(CITIES[l])}` : ''}</option>`).join('')}</select>
-          <select id="f-show" aria-label="${t('Show')}"><option value="all">${t('All')}</option><option value="open">${t('Available')}</option><option value="sold">${t('Sold')}</option></select>
+          <select id="f-show" aria-label="${t('Show')}"><option value="all">${t('All')}</option><option value="open">${t('Direct sale')}</option><option value="auction">${t('On auction')}</option><option value="sold">${t('Sold')}</option></select>
           <select id="f-sort" aria-label="${t('Sort')}"><option value="new">${t('Newest')}</option><option value="low">${t('Lowest price')}</option><option value="high">${t('Highest price')}</option></select>
         </div></div>
       <ul class="grid" id="grid"></ul>
@@ -88,13 +89,13 @@ function renderPlate(id) {
     $('#main').innerHTML = `<div class="empty"><h1>${t('This plate isn’t listed any more')}</h1><a class="btn" href="#plates">${t('See all plates')}</a></div>`;
     return;
   }
-  const a = !p.sold && state.auction?.plateId === p.id ? state.auction : null;
+  const a = p.sold ? null : state.auctions.find((x) => x.plateId === p.id);
   const more = state.plates.filter((x) => x.id !== id && !x.sold).slice(0, 3);
   $('#main').innerHTML = `
     <section class="one"><div class="in"><a class="back" href="#plates">${t('All plates')}</a>
       <div class="duo ${p.sold ? 'sold' : ''}">${frame(p)}
         <div class="facts"><h1 dir="ltr">${esc(plateLabel(p))}</h1>
-          ${cityOf(p) ? `<p class="tags"><span>${esc(cityOf(p))}</span></p>` : ''}
+          <p class="tags">${cityOf(p) ? `<span>${esc(cityOf(p))}</span>` : ''}${p.auction ? `<span class="auctioned">${t('On auction, not for direct sale')}</span>` : ''}</p>
           ${a ? '' : `<p class="${p.price == null ? 'big none' : 'big'}">${esc(priceTag(p))}</p>`}
           ${p.note ? `<p class="note" dir="auto">${esc(p.note)}</p>` : ''}
           ${a ? '<div id="lot"></div>' : `<div class="row">${p.sold ? `<button class="btn" data-wish>${t('Find me one like it')}</button>` : `${p.reserved ? '' : `<button class="btn dark" data-make-offer="${p.id}">${t('Make an offer')}</button>`}<button class="btn" data-chat="${p.id}">${t('Chat about this plate')}</button>`}<button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>

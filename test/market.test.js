@@ -37,14 +37,14 @@ test('new routes need a sign-in or a buyer’s details', async (t) => {
   const p = await plate('11111');
   const anon = client();
   for (const [m, path] of [['GET', '/api/admin/wants'], ['POST', '/api/admin/wants/1/tell'], ['DELETE', '/api/admin/wants/1'], ['POST', '/api/admin/offers/1'], ['GET', '/api/admin/auctions'],
-    ['POST', '/api/admin/auctions'], ['POST', '/api/admin/auctions/1/cancel'], ['POST', '/api/admin/auctions/1/bidder']]) await ok(anon(m, path, m === 'GET' ? undefined : {}), 401);
+    ['POST', '/api/admin/auctions'], ['PUT', '/api/admin/auctions/1'], ['POST', '/api/admin/auctions/1/cancel'], ['POST', '/api/admin/auctions/1/bidder']]) await ok(anon(m, path, m === 'GET' ? undefined : {}), 401);
   await ok(anon('POST', '/api/offers', { plateId: p.id, amount: 5 }), 403);
   await ok(anon('POST', '/api/wants', { number: '1' }), 403);
   await ok(anon('POST', '/api/auction/1/bid', { amount: 5 }), 401);
   for (const [m, path] of [['GET', '/api/admin/members'], ['GET', '/api/admin/members/1/id'], ['GET', '/api/admin/members/1/deposit'], ['POST', '/api/admin/members/1/decide'], ['POST', '/api/admin/members/1/deposit'], ['POST', '/api/admin/members/1/reset'],
     ['DELETE', '/api/admin/members/1'], ['GET', '/api/admin/auction-settings'], ['PUT', '/api/admin/auction-settings'], ['PUT', '/api/admin/email-settings'], ['POST', '/api/admin/email-test'],
     ['PUT', '/api/member'], ['POST', '/api/member/files/id'], ['POST', '/api/member/deposit-back'], ['POST', '/api/member/password'], ['POST', '/api/member/terms']]) await ok(anon(m, path, m === 'GET' ? undefined : {}), 401);
-  assert.deepEqual(await ok(anon('GET', '/api/auction')), {});
+  assert.deepEqual((await ok(anon('GET', '/api/auctions'))).list, []);
 });
 
 test('number requests match plates and tell the buyer', async (t) => {
@@ -105,7 +105,7 @@ test('auction: members only, simultaneous bids, privacy, late bids, winner, 14-d
   const make = (o) => admin('POST', '/api/admin/auctions', { plateId: p.id, startPrice: 1000, step: 100, endsAt: Date.now() + HOUR, terms: 'Deposit first', ...o });
   for (const bad of [{ startPrice: 0 }, { step: 1.5 }, { endsAt: Date.now() }, { endsAt: 'soon' }]) await ok(make(bad), 400);
   const a = await ok(make());
-  await ok(make({ plateId: q.id }), 409);
+  await ok(make(), 409);
   await ok(people[0]('POST', '/api/offers', { plateId: p.id, amount: 5 }), 409);
   for (const body of [{ sold: true }, { visible: false }, { number: '1' }]) await ok(admin('PATCH', `/api/admin/plates/${p.id}`, body), 409);
   await ok(admin('DELETE', `/api/admin/plates/${p.id}`), 409);
@@ -125,9 +125,9 @@ test('auction: members only, simultaneous bids, privacy, late bids, winner, 14-d
   const rows = db.prepare('SELECT amount FROM bids ORDER BY id').all().map((r) => r.amount);
   assert.deepEqual(rows, [1000, 1100, 1200]);
 
-  const outside = JSON.stringify(await ok(client()('GET', '/api/auction')));
+  const outside = JSON.stringify(await ok(client()('GET', '/api/auctions')));
   for (const n of [...names, 'Tester', '05910', 'Jenin', 'example.com']) assert.ok(!outside.includes(n), `${n} stays private`);
-  const lead = (await Promise.all(people.map((c) => ok(c('GET', '/api/auction'))))).findIndex((x) => x.bids[0].mine);
+  const lead = (await Promise.all(people.map((c) => ok(c('GET', '/api/auctions'))))).findIndex(({ list: [x] }) => x.bids[0].mine);
   await ok(bid(lead, 5000), 409);
   await ok(admin('DELETE', `/api/admin/chats/${ids[names[lead]]}`), 409);
 
@@ -137,12 +137,12 @@ test('auction: members only, simultaneous bids, privacy, late bids, winner, 14-d
   assert.ok((await ok(bid(next, 2000))).endsAt > Date.now() + 110_000);
   // Taking a bidder out also takes out their bids.
   await ok(admin('POST', `/api/admin/auctions/${a.id}/bidder`, { buyerId: ids[names[next]], status: 'refused' }));
-  assert.equal((await ok(people[0]('GET', '/api/auction'))).top, 1200);
+  assert.equal((await ok(people[0]('GET', '/api/auctions'))).list[0].top, 1200);
   await ok(bid(next, 2100), 403);
 
   db.prepare('UPDATE auctions SET ends_at = ?').run(Date.now() - 1);
   await ok(bid((lead + 2) % 8, 9000), 409);
-  const over = await ok(people[lead]('GET', '/api/auction'));
+  const [over] = (await ok(people[lead]('GET', '/api/auctions'))).list;
   assert.deepEqual([over.live, over.top, over.bids[0].mine], [false, 1200, true]);
   assert.ok(over.winner > 0 && !JSON.stringify(over).includes(names[lead]), 'the winner is announced by number');
   const chat = async (i) => (await ok(people[i]('GET', '/api/chat'))).messages.map((m) => m.event).filter(Boolean);
@@ -205,4 +205,33 @@ test('a database from the previous version keeps its plates, chats and buyers', 
   assert.deepEqual({ ...db.prepare('SELECT number, price, sold_price FROM plates').get() }, { number: '90999', price: 5, sold_price: null });
   assert.deepEqual({ ...db.prepare('SELECT b.name, b.phone, m.body, m.event FROM messages m JOIN buyers b ON b.id = m.buyer_id').get() }, { name: 'Zed', phone: '059', body: 'Hi', event: null });
   db.close();
+});
+
+test('auctions can be planned, changed before they start, and run side by side', async (t) => {
+  const { admin, client, member, plate, ok, db } = await shop(t);
+  const zed = await member('Zed'), p = await plate('77777'), q = await plate('88888');
+  const make = (plateId, o) => admin('POST', '/api/admin/auctions', { plateId, startPrice: 1000, step: 100, endsAt: Date.now() + 3 * HOUR, terms: '', ...o });
+  await ok(make(p.id, { startsAt: Date.now() + 4 * HOUR }), 400);
+  await ok(make(p.id, { startsAt: Date.now() + 99 * 24 * HOUR, endsAt: Date.now() + 100 * 24 * HOUR }), 400);
+  const planned = await ok(make(p.id, { startsAt: Date.now() + HOUR })), running = await ok(make(q.id));
+  assert.deepEqual([planned.upcoming, running.upcoming], [true, false]);
+
+  const list = async () => (await ok(client()('GET', '/api/auctions'))).list;
+  assert.deepEqual((await list()).map((a) => [a.plateId, a.live, a.upcoming]), [[q.id, true, false], [p.id, false, true]]);
+  const states = Object.fromEntries((await ok(client()('GET', '/api/plates'))).map((x) => [x.id, x.auction]));
+  assert.deepEqual(states, { [p.id]: 'upcoming', [q.id]: 'live' });
+  for (const x of [p, q]) await ok(zed('POST', '/api/offers', { plateId: x.id, amount: 5 }), 409);
+  await ok(zed('POST', `/api/auction/${planned.id}/bid`, { amount: 1000 }), 409);
+
+  const change = (a, o) => admin('PUT', `/api/admin/auctions/${a.id}`, o);
+  const moved = await ok(change(planned, { startPrice: 2000, step: 200, startsAt: Date.now() + 2 * HOUR, endsAt: Date.now() + 5 * HOUR, terms: 'New' }));
+  assert.deepEqual([moved.startPrice, moved.step, moved.terms, moved.upcoming], [2000, 200, 'New', true]);
+  await ok(change(running, { endsAt: running.endsAt - HOUR }), 400);
+  const longer = await ok(change(running, { endsAt: running.endsAt + HOUR, startPrice: 1 }));
+  assert.deepEqual([longer.endsAt, longer.startPrice], [running.endsAt + HOUR, 1000]);
+
+  db.prepare('UPDATE auctions SET starts_at = ? WHERE id = ?').run(Date.now() - 1, planned.id);
+  await ok(zed('POST', `/api/auction/${planned.id}/bid`, { amount: 2000 }));
+  await ok(admin('POST', `/api/admin/auctions/${running.id}/cancel`, {}));
+  assert.deepEqual((await list()).map((a) => a.plateId), [p.id]);
 });

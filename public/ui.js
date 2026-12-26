@@ -3,7 +3,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const api = (method, path, body) => window.NoorApi.call(method, path, body);
 
-const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], auction: null, member: null, after: null, admin: false };
+const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], auctions: [], member: null, after: null, admin: false };
 
 function money(n) {
   try {

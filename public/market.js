@@ -114,9 +114,9 @@ function goToWish() {
 // ---- Auction ----
 let clockGap = 0; // How far this device's clock is from the server's.
 async function loadAuction() {
-  const a = await api('GET', '/api/auction').catch(() => ({}));
-  state.auction = a.id ? a : null;
-  if (a.now) clockGap = a.now - Date.now();
+  const { now, list } = await api('GET', '/api/auctions').catch(() => ({ list: [] }));
+  state.auctions = list;
+  if (now) clockGap = now - Date.now();
 }
 const leftOf = (endsAt) => Math.max(0, endsAt - Date.now() - clockGap);
 function clock(endsAt) {
@@ -124,18 +124,29 @@ function clock(endsAt) {
   return [[Math.floor(s / 86400), 'days'], [two(Math.floor(s / 3600) % 24), 'hours'], [two(Math.floor(s / 60) % 60), 'min'], [two(s % 60), 'sec']]
     .map(([n, name]) => `<span><b>${n}</b>${t(name)}</span>`).join('');
 }
-const clockBox = (a) => `<div class="clock" data-ends="${a.endsAt}" role="timer" aria-label="${t('Time left')}">${clock(a.endsAt)}</div>`;
+// Counts down to the start of an upcoming auction, and to the end of a running one.
+function clockBox(a) {
+  const to = a.upcoming ? a.startsAt : a.endsAt;
+  return `${a.upcoming ? `<p class="until">${t('Bidding starts in')}</p>` : ''}<div class="clock" data-ends="${to}" role="timer" aria-label="${t(a.upcoming ? 'Bidding starts in' : 'Time left')}">${clock(to)}</div>`;
+}
 setInterval(() => $$('.clock').forEach((c) => {
   c.innerHTML = clock(+c.dataset.ends);
   c.classList.toggle('soon', leftOf(+c.dataset.ends) < 120_000);
 }), 1000);
 
-const bidLine = (a) => `<p class="bid"><span>${t(a.top == null ? 'Starting price' : a.live ? 'Highest bid' : 'Winning bid')}</span><strong>${esc(money(a.top ?? a.startPrice))}</strong></p>`;
+const bidLine = (a) => `<p class="bid"><span>${t(a.top == null ? 'Starting price' : a.live || a.status === 'live' ? 'Highest bid' : 'Winning bid')}</span><strong>${esc(money(a.top ?? a.startPrice))}</strong></p>`;
 const winnerLine = (a, p) => t(a.bids[0]?.mine ? 'You won {p} in the auction.' : 'Bidder {n} won {p} in the auction.', { n: a.winner, p: plateLabel(p) });
+// The first auction is shown large; the others follow as cards.
 function spotlight() {
-  const a = state.auction, p = a && state.plates.find((x) => x.id === a.plateId);
-  if (p && !a.live) return a.winner ? `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts"><h2>${t('We have a winner!')}</h2><p class="lead">${esc(winnerLine(a, p))}</p>${bidLine(a)}</div></div>` : '';
-  return p ? `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts"><h2>${t('Auction of the week')}</h2>${clockBox(a)}${bidLine(a)}<a class="btn" href="#plate-${p.id}">${t('See the auction')}</a></div></div>` : '';
+  const withPlate = state.auctions.map((a) => [a, state.plates.find((x) => x.id === a.plateId)]).filter(([, p]) => p);
+  if (!withPlate.length) return '';
+  const [[a, p], ...rest] = withPlate;
+  const facts = a.winner ? `<h2>${t('We have a winner!')}</h2><p class="lead">${esc(winnerLine(a, p))}</p>${bidLine(a)}`
+    : `<h2>${t(a.upcoming ? 'Next auction' : 'On auction now')}</h2>${clockBox(a)}${bidLine(a)}<a class="btn" href="#plate-${p.id}">${t('See the auction')}</a>`;
+  const small = ([x, q]) => `<li class="card"><a href="#plate-${q.id}">${frame(q)}<div class="info"><h3 dir="ltr">${esc(plateLabel(q))}</h3><span class="price">${esc(money(x.top ?? x.startPrice))}</span>
+    <p>${esc(x.winner ? winnerLine(x, q) : t(x.upcoming ? 'bidding starts {d}' : 'bidding ends {d}', { d: when(x.upcoming ? x.startsAt : x.endsAt) }))}</p></div></a></li>`;
+  return `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts">${facts}</div></div>
+    ${rest.length ? `<div class="in more"><h2>${t('More auctions')}</h2><ul class="grid">${rest.map(small).join('')}</ul></div>` : ''}`;
 }
 
 function lot(a) {
@@ -144,41 +155,44 @@ function lot(a) {
   let act;
   // Sends a member to the account page to finish what is missing.
   const go = (words, name) => `<p class="note">${t(words)}</p><a class="btn dark" href="#member" data-after="plate-${p.id}">${t(name)}</a>`;
-  if (!a.live) act = `<p class="note">${t(a.top == null ? 'The auction ended without a bid.' : leading ? 'You won! Your account shows how long you have to pay and collect it.' : 'The auction has ended.')}</p>${a.winner ? `<p class="note good">${esc(winnerLine(a, p))}</p>` : ''}${leading ? `<a class="btn dark" href="#member">${t('My account')}</a>` : ''}`;
+  if (!a.live && !a.upcoming) act = `<p class="note">${t(a.top == null ? 'The auction ended without a bid.' : leading ? 'You won! Your account shows how long you have to pay and collect it.' : 'The auction has ended.')}</p>${a.winner ? `<p class="note good">${esc(winnerLine(a, p))}</p>` : ''}${leading ? `<a class="btn dark" href="#member">${t('My account')}</a>` : ''}`;
+  else if (a.upcoming && a.me === 'approved') act = `<p class="note good">${t('You’re ready. Come back when bidding starts.')}</p>`;
   else if (a.me === 'approved') act = leading ? `<p class="note good">${t('You have the highest bid.')}</p>`
     : `<div class="row"><button class="btn dark" data-bid="${a.next}">${esc(t('Bid {a}', { a: money(a.next) }))}</button><button class="btn quiet" data-bid="">${t('Bid more')}</button></div>`;
   else if (a.me === 'out') act = `<p class="note">${t('Sorry, you can’t bid in this auction.')}</p>`;
   else if (STANDINGS[a.me]) act = go(STANDINGS[a.me][0], 'Open my account');
   else act = `<p class="note">${t('Only approved members can bid. Registering takes a few minutes.')}</p><div class="row"><a class="btn dark" href="#join" data-after="plate-${p.id}">${t('Become a member')}</a><a class="btn quiet" href="#member" data-after="plate-${p.id}">${t('Sign in')}</a></div>`;
-  return `${a.live ? clockBox(a) : ''}${bidLine(a)}${act}
+  const open = a.live || a.upcoming;
+  return `${open ? clockBox(a) : ''}${bidLine(a)}${act}
     ${a.bids.length ? `<ol class="bids">${a.bids.map((b) => `<li class="${b.mine ? 'mine' : ''}"><span>${b.mine ? t('You') : t('Bidder {n}', { n: b.who })}</span><b>${esc(money(b.amount))}</b><time>${esc(when(b.at))}</time></li>`).join('')}</ol>` : ''}
-    ${a.live ? `<ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${esc(t('The winner has {d} days to pay and collect the plate.', { d: rulesNow().payDays }))}</li>${rulesNow().extendMinutes ? `<li>${t('A bid in the last {n} minutes adds {n} minutes.', { n: rulesNow().extendMinutes })}</li>` : ''}<li><a href="#terms">${t('Read the auction terms')}</a></li></ul>` : ''}
+    ${open ? `<p class="hint">${esc(t('Starts {a}, ends {b}', { a: when(a.startsAt), b: when(a.endsAt) }))}</p><ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${esc(t('The winner has {d} days to pay and collect the plate.', { d: rulesNow().payDays }))}</li>${rulesNow().extendMinutes ? `<li>${t('A bid in the last {n} minutes adds {n} minutes.', { n: rulesNow().extendMinutes })}</li>` : ''}<li><a href="#terms">${t('Read the auction terms')}</a></li></ul>` : ''}
     <div class="row"><button class="btn quiet" data-chat="${p.id}">${t('Ask a question')}</button><button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>`;
 }
 
 let lotKey = '';
 function paintLot() {
-  const a = state.auction, box = $('#lot');
+  const box = $('#lot'), a = state.auctions.find((x) => `#plate-${x.plateId}` === location.hash);
   if (!box || !a) return;
-  const { now, ...rest } = a, key = JSON.stringify([rest, lang]);
+  const key = JSON.stringify([a, lang]);
   if (key === lotKey && box.innerHTML) return;
   lotKey = key;
   box.innerHTML = lot(a);
   $$('[data-bid]', box).forEach((b) => { b.onclick = async () => {
     const amount = +b.dataset.bid || await askAmount(t('Your bid'), { value: a.next, hint: t('The lowest bid now is {a}.', { a: money(a.next) }), button: 'Continue' });
     if (!amount || !await ask(t('Bid {a}? You can’t take a bid back.', { a: money(amount) }), t('Place bid'), false)) return;
-    await busy(null, async () => { state.auction = await api('POST', `/api/auction/${a.id}/bid`, { amount }); toast(t('Your bid is in. You have the highest bid.')); });
-    if (state.auction.bids[0]?.mine !== true) await loadAuction();
+    await busy(null, async () => { await api('POST', `/api/auction/${a.id}/bid`, { amount }); toast(t('Your bid is in. You have the highest bid.')); });
+    await loadAuction();
     paintLot();
   }; });
 }
 
 async function refreshAuction() {
-  const before = state.auction;
-  if (!before?.live || !($('#lot') || $('#spot'))) return;
+  const key = () => JSON.stringify(state.auctions.map((a) => [a.id, a.top, a.startsAt, a.endsAt, a.live])), before = key();
+  if (!state.auctions.some((a) => a.live || a.upcoming) || !($('#lot') || $('#spot'))) return;
   await loadAuction();
   paintLot();
-  if ($('#spot') && JSON.stringify([before.top, before.endsAt, before.live]) !== JSON.stringify([state.auction?.top, state.auction?.endsAt, state.auction?.live])) $('#spot').innerHTML = spotlight();
+  if (before === key()) return;
+  if ($('#spot')) $('#spot').innerHTML = spotlight();
 }
 
 document.addEventListener('click', (e) => {

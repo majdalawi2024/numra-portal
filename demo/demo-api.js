@@ -1,12 +1,13 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-7', now = Date.now();
+  const KEY = 'numra-demo-8', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
     config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '', auction: { depositAmount: 1000, payDays: 14, extendMinutes: 2, depositInfo: '', termsEn: '', termsAr: '', docsOpen: true } }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [], offers: [], wants: [{ id: 1, number: '777', code: '', budget: 25000, toldPlate: null, who: 'Lina', city: 'Nablus' }],
-    auction: { id: 1, plateId: 13, startPrice: 20000, step: 500, endsAt: now + 2.2 * 864e5, terms: '', status: 'live', bids: [[1, 20000, 30], [2, 21000, 22], [1, 22500, 9], [3, 23000, 2]].map(([who, amount, h], i) => ({ id: i + 1, who, amount, at: now - h * 36e5 })) },
-    past: [{ id: 2, plateId: 5, startPrice: 15000, step: 500, endsAt: now - 5 * 864e5, payBy: now + 9 * 864e5, terms: '', status: 'ended', finalPrice: 21500, winnerId: 102, bids: [{ id: 1, who: 1, amount: 21000, at: now - 5.1 * 864e5 }, { id: 2, who: 2, amount: 21500, at: now - 5.05 * 864e5 }] }],
+    auctions: [{ id: 1, plateId: 13, startPrice: 20000, step: 500, startsAt: now - 30 * 36e5, endsAt: now + 2.2 * 864e5, terms: '', status: 'live', bids: [[1, 20000, 30], [2, 21000, 22], [1, 22500, 9], [3, 23000, 2]].map(([who, amount, h], i) => ({ id: i + 1, who, amount, at: now - h * 36e5 })) },
+      { id: 3, plateId: 11, startPrice: 12000, step: 500, startsAt: now + 3 * 864e5, endsAt: now + 10 * 864e5, terms: '', status: 'live', bids: [] },
+      { id: 2, plateId: 5, startPrice: 15000, step: 500, startsAt: now - 12 * 864e5, endsAt: now - 5 * 864e5, payBy: now + 9 * 864e5, terms: '', status: 'ended', finalPrice: 21500, winnerId: 102, bids: [{ id: 1, who: 1, amount: 21000, at: now - 5.1 * 864e5 }, { id: 2, who: 2, amount: 21500, at: now - 5.05 * 864e5 }] }],
     member: null, signedIn: false,
     people: [['Lina', 'Example', 'lina77', 'Nablus', 'approved', 'held'], ['Omar', 'Example', 'omar_x', 'Ramallah', 'approved', 'held'], ['Sami', 'Example', 'sami9', 'Hebron', 'approved', 'held'], ['Rana', 'Example', 'rana55', 'Jenin', 'pending', 'none']].map(([firstName, lastName, username, city, status, deposit], i) => ({ id: 101 + i, buyerId: 101 + i, firstName, lastName, username, city, status, deposit, email: `${username}@example.com`, address: 'Main Street 1', mobile: '0590000000', phone: '', reason: '', hasId: true, hasDeposit: true, depositAmount: deposit === 'held' ? 1000 : null, help: i === 2 ? 'password' : '', createdAt: now - (3 + i) * 864e5, termsAt: now - (3 + i) * 864e5 })),
     plates: [P(13, '77777', 'H', 'garage', null, ago(1)), P(12, '90999', 'H', 'garage', 24000, ago(3)), P(11, '22422', 'H', 'fog', 18000, ago(6)), P(10, '33733', 'M', 'night', 21000, ago(9)), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false, ...ago(12) }),
@@ -15,6 +16,7 @@
   };
   try { db = JSON.parse(localStorage.getItem(KEY)) || db; } catch { /* storage is off */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* too big or off */ } };
+  const asUrl = (file) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); });
   const no = (m) => { throw new Error(m); };
   const lastId = () => db.messages.at(-1)?.id ?? 0;
   const say = (from, b) => {
@@ -23,9 +25,11 @@
     db.messages.push(m); db.seen[from] = m.id; return m;
   };
   const unread = (who) => db.messages.filter((m) => m.from !== who && m.id > db.seen[who]).length;
-  const deal = (id) => db.offers.find((o) => o.plateId === id && o.status === 'accepted') ?? db.past.find((a) => a.plateId === id && a.status === 'ended' && a.finalPrice != null && { amount: a.finalPrice });
-  const live = (id) => db.auction?.plateId === id;
-  const withDeal = (p) => ({ ...p, auction: live(p.id), reserved: !p.sold && !!deal(p.id) });
+  const deal = (id) => db.offers.find((o) => o.plateId === id && o.status === 'accepted') ?? db.auctions.find((a) => a.plateId === id && a.status === 'ended' && a.finalPrice != null && { amount: a.finalPrice });
+  const live = (id) => db.auctions.find((a) => a.plateId === id && a.status === 'live');
+  const soon = (a) => a.status === 'live' && a.startsAt > Date.now();
+  const open = (id) => db.auctions.find((a) => a.id === id && a.status === 'live') ?? no('This auction has ended.');
+  const withDeal = (p) => ({ ...p, auction: live(p.id) ? (soon(live(p.id)) ? 'upcoming' : 'live') : false, reserved: !p.sold && !!deal(p.id) });
   const step = (from, event, plateId = null) => { const seen = { ...db.seen }; const m = say(from, { body: event.type, plateId }); m.event = event; db.seen = seen; };
   const shown = () => db.messages.map((m) => {
     if (m.event?.type !== 'offer') return m;
@@ -48,28 +52,36 @@
   const bid = (a, who, amount) => { a.bids.push({ id: db.next++, who, amount, at: Date.now() }); a.endsAt = Math.max(a.endsAt, Date.now() + 12e4); };
   // Ends an auction on time, and lets a made-up bidder answer a visitor's bid once in a while.
   function tick() {
-    const a = db.auction, top = a && topOf(a);
-    if (!a) return;
-    if (a.endsAt <= Date.now()) {
-      Object.assign(a, { status: 'ended', payBy: top ? a.endsAt + db.config.auction.payDays * 864e5 : null, finalPrice: top?.amount ?? null, winnerId: top ? (top.who === 'me' ? 1 : 100 + top.who) : null });
-      db.past.unshift(a); db.auction = null;
-      if (top?.who === 'me') step('admin', { type: 'won', amount: top.amount, payBy: a.payBy }, a.plateId);
-    } else if (top?.who === 'me' && Date.now() - top.at > 9000 && a.bids.filter((x) => x.who === 'me').length < 3) { bid(a, 2, top.amount + a.step); step('admin', { type: 'outbid' }, a.plateId); }
+    for (const a of db.auctions.filter((x) => x.status === 'live')) {
+      const top = topOf(a);
+      if (a.endsAt <= Date.now()) {
+        Object.assign(a, { status: 'ended', payBy: top ? a.endsAt + db.config.auction.payDays * 864e5 : null, finalPrice: top?.amount ?? null, winnerId: top ? (top.who === 'me' ? 1 : 100 + top.who) : null });
+        if (top?.who === 'me') step('admin', { type: 'won', amount: top.amount, payBy: a.payBy }, a.plateId);
+      } else if (top?.who === 'me' && Date.now() - top.at > 9000 && a.bids.filter((x) => x.who === 'me').length < 3) { bid(a, 2, top.amount + a.step); step('admin', { type: 'outbid' }, a.plateId); }
+    }
   }
   const standing = (m) => (!m ? 'guest' : m.status === 'refused' ? 'refused' : m.status === 'pending' ? (m.hasId && m.hasDeposit ? 'pending' : 'papers') : m.deposit !== 'held' ? 'deposit' : 'approved');
-  const mine = () => (db.signedIn && db.member ? { ...db.member, standing: standing(db.member), wins: db.past.filter((a) => a.winnerId === 1 && a.status === 'ended').map((a) => { const p = db.plates.find((x) => x.id === a.plateId); return { plateId: a.plateId, price: a.finalPrice, payBy: a.payBy, number: p?.number, code: p?.code, sold: !!p?.sold, lapsed: !!a.lapsed }; }) } : null);
+  let face = null; // The profile picture stays in memory only.
+  const mine = () => (db.signedIn && db.member ? { ...db.member, picture: face, standing: standing(db.member), wins: db.auctions.filter((a) => a.winnerId === 1 && a.status === 'ended').map((a) => { const p = db.plates.find((x) => x.id === a.plateId); return { plateId: a.plateId, price: a.finalPrice, payBy: a.payBy, number: p?.number, code: p?.code, sold: !!p?.sold, lapsed: !!a.lapsed }; }) } : null);
   const person = (id) => (id === 1 ? db.member : db.people.find((m) => m.id === id)) ?? no('That member was not found.');
-  const people = () => [db.member, ...db.people].filter(Boolean).map((m) => ({ ...m, standing: standing(m), wins: [], bidding: !!db.auction?.bids.some((b) => b.who === (m.id === 1 ? 'me' : m.id - 100)), owes: db.past.filter((a) => a.winnerId === m.id && a.status === 'ended' && !a.lapsed).length })).sort((a, b) => (b.standing === 'pending' || !!b.help) - (a.standing === 'pending' || !!a.help));
+  const people = () => [db.member, ...db.people].filter(Boolean).map((m) => ({ ...m, picture: m.id === 1 ? face : null, standing: standing(m), wins: [], bidding: db.auctions.some((a) => a.status === 'live' && a.bids.some((b) => b.who === (m.id === 1 ? 'me' : m.id - 100))), owes: db.auctions.filter((a) => a.winnerId === m.id && a.status === 'ended' && !a.lapsed).length })).sort((a, b) => (b.standing === 'pending' || !!b.help) - (a.standing === 'pending' || !!a.help));
   const DETAILS = ['firstName', 'lastName', 'address', 'city', 'mobile', 'phone'];
   const named = (m) => Object.assign(db, { name: `${m.firstName} ${m.lastName}`, phone: m.mobile, city: m.city });
-  const seenAuction = () => {
-    const a = db.auction ?? db.past.find((x) => x.status === 'ended' && x.endsAt > Date.now() - 7 * 864e5), top = a && topOf(a);
-    if (!a) return {};
-    const order = [...new Set(a.bids.map((b) => b.who))];
-    return { ...a, me: db.signedIn ? (a.out ? 'out' : standing(db.member)) : 'guest', winner: a.status === 'ended' && top ? order.indexOf(top.who) + 1 : null, now: Date.now(), live: a.status === 'live', top: top?.amount ?? null, next: top ? top.amount + a.step : a.startPrice, bidCount: a.bids.length, bids: a.bids.slice(-8).reverse().map((b) => ({ ...b, who: order.indexOf(b.who) + 1, mine: b.who === 'me' })) };
+  const seenAuction = (a) => {
+    const top = topOf(a), order = [...new Set(a.bids.map((b) => b.who))];
+    return { ...a, me: db.signedIn ? (a.out ? 'out' : standing(db.member)) : 'guest', winner: a.status === 'ended' && top ? order.indexOf(top.who) + 1 : null, live: a.status === 'live' && !soon(a), upcoming: soon(a), top: top?.amount ?? null, next: top ? top.amount + a.step : a.startPrice, bidCount: a.bids.length, bids: a.bids.slice(-8).reverse().map((b) => ({ ...b, who: order.indexOf(b.who) + 1, mine: b.who === 'me' })) };
   };
+  const seenAuctions = () => ({ now: Date.now(), list: [
+    ...db.auctions.filter((a) => a.status === 'live' && !soon(a)).sort((a, b) => a.endsAt - b.endsAt), ...db.auctions.filter(soon).sort((a, b) => a.startsAt - b.startsAt),
+    ...db.auctions.filter((a) => a.status === 'ended' && !a.lapsed && topOf(a) && a.endsAt > Date.now() - 7 * 864e5)].map(seenAuction) });
+  function checkAuction(b) {
+    if (!b.startPrice || !b.step) no('Enter an amount in whole numbers.');
+    const startsAt = Math.max(b.startsAt ?? 0, Date.now());
+    if (!(b.endsAt >= startsAt + 3e5 && b.endsAt <= startsAt + 60 * 864e5)) no('Pick an end time between 5 minutes and 60 days after the start.');
+    return { startPrice: b.startPrice, step: b.step, terms: b.terms, startsAt, endsAt: b.endsAt };
+  }
   const NAMES = ['Lina', 'Omar', 'Sami'];
-  const deskAuction = (a) => ({ ...a, now: Date.now(), top: topOf(a)?.amount ?? null, bidders: [...(a.bids.some((b) => b.who === 'me') || a.out ? [{ id: 1, status: a.out ? 'refused' : 'approved', name: db.name, phone: db.phone, city: db.city, best: a.bids.findLast((b) => b.who === 'me')?.amount ?? null }] : []),
+  const deskAuction = (a) => ({ ...a, upcoming: soon(a), now: Date.now(), top: topOf(a)?.amount ?? null, bidders: [...(a.bids.some((b) => b.who === 'me') || a.out ? [{ id: 1, status: a.out ? 'refused' : 'approved', name: db.name, phone: db.phone, city: db.city, best: a.bids.findLast((b) => b.who === 'me')?.amount ?? null }] : []),
     ...[...new Set(a.bids.map((b) => b.who))].filter((w) => w !== 'me').map((w) => ({ id: 100 + w, status: 'approved', name: NAMES[w - 1], phone: '0590000000', city: 'Ramallah', best: a.bids.findLast((b) => b.who === w).amount }))].sort((x, y) => (y.best ?? 0) - (x.best ?? 0)) });
   const settings = () => ({ ...db.config, aiReady: false, aiNote: 'AI pictures are off in this preview. In the real portal, you add an OpenAI key in Settings to switch them on.' });
   function check(b, old) {
@@ -88,8 +100,8 @@
     const id = +path.match(/\/(\d+)/)?.[1], key = `${method} ${path.replace(/\/\d+/, '/:id')}`;
     tick();
     switch (key) {
-      case 'GET /api/auction': return seenAuction();
-      case 'POST /api/auction/:id/bid': if (!db.auction) no('This auction has ended.'); if (seenAuction().me !== 'approved') no('Only approved members with a security deposit can bid.'); if (b.amount < seenAuction().next) no('Someone just bid. Check the new lowest bid and try again.'); bid(db.auction, 'me', b.amount); return seenAuction();
+      case 'GET /api/auctions': return seenAuctions();
+      case 'POST /api/auction/:id/bid': { const a = open(id), seen = seenAuction(a); if (soon(a)) no('This auction hasn’t started yet.'); if (seen.me !== 'approved') no('Only approved members with a security deposit can bid.'); if (b.amount < seen.next) no('Someone just bid. Check the new lowest bid and try again.'); bid(a, 'me', b.amount); return seenAuction(a); }
       case 'POST /api/offers': free(b.plateId); db.offers.forEach((o) => { if (o.plateId === b.plateId && o.status === 'open') o.status = 'replaced'; }); offer('buyer', b.plateId, b.amount); return {};
       case 'POST /api/offers/:id': return answerOffer('buyer', id, b);
       case 'POST /api/admin/offers/:id': return answerOffer('admin', id, b);
@@ -102,10 +114,11 @@
       case 'DELETE /api/wants/:id': case 'DELETE /api/admin/wants/:id': db.wants = db.wants.filter((w) => w.id !== id); return {};
       case 'GET /api/admin/wants': return db.wants.map((w) => ({ at: now, ...w, buyerId: 1, name: w.who ?? db.name, city: w.city ?? db.city, matches: db.plates.filter((p) => wantFits(w, p)).map((p) => p.id) }));
       case 'POST /api/admin/wants/:id/tell': { const w = db.wants.find((x) => x.id === id); w.toldPlate = b.plateId; if (!w.who) step('admin', { type: 'match' }, b.plateId); return {}; }
-      case 'GET /api/admin/auctions': return [db.auction, ...db.past].filter(Boolean).map(deskAuction);
-      case 'POST /api/admin/auctions': if (db.auction) no('An auction is already running.'); if (!b.startPrice || !b.step) no('Enter an amount in whole numbers.'); if (!(b.endsAt > Date.now() + 3e5)) no('Pick an end time between 5 minutes and 60 days from now.'); free(b.plateId); db.auction = { id: db.next++, ...b, status: 'live', bids: [] }; return {};
-      case 'POST /api/admin/auctions/:id/cancel': { const a = db.auction?.id === id ? db.auction : db.past.find((x) => x.id === id); a.status = 'cancelled'; if (a === db.auction) { db.past.unshift(a); db.auction = null; } if (a.bids.some((x) => x.who === 'me')) step('admin', { type: 'stopped' }, a.plateId); return {}; }
-      case 'POST /api/admin/auctions/:id/bidder': { const a = db.auction; if (b.buyerId === 1) { a.out = b.status !== 'approved'; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
+      case 'GET /api/admin/auctions': return [...db.auctions].sort((a, b) => (b.status === 'live') - (a.status === 'live')).map(deskAuction);
+      case 'POST /api/admin/auctions': { free(b.plateId); const a = { id: db.next++, plateId: b.plateId, ...checkAuction(b), status: 'live', bids: [] }; db.auctions.unshift(a); return deskAuction(a); }
+      case 'PUT /api/admin/auctions/:id': { const a = open(id); if (soon(a)) Object.assign(a, checkAuction(b)); else if (b.endsAt >= a.endsAt) a.endsAt = b.endsAt; else no('Bidding is open, so the end can only move later.'); return deskAuction(a); }
+      case 'POST /api/admin/auctions/:id/cancel': { const a = db.auctions.find((x) => x.id === id); if (a.status === 'live' && a.bids.some((x) => x.who === 'me')) step('admin', { type: 'stopped' }, a.plateId); a.status = 'cancelled'; return {}; }
+      case 'POST /api/admin/auctions/:id/bidder': { const a = open(id); if (b.buyerId === 1) { a.out = b.status !== 'approved'; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
       case 'GET /api/member': return { member: mine() };
       case 'GET /api/member/payment': return db.payment ?? { bankName: 'Example Bank', bankHolder: 'Example name', bankNumber: 'PS00 EXAMPLE 0000', walletName: 'Example Wallet', walletHolder: 'Example name', walletNumber: '000 000 0000' };
       case 'POST /api/member/register': {
@@ -118,6 +131,8 @@
       case 'POST /api/member/logout': db.signedIn = false; return {};
       case 'PUT /api/member': Object.assign(db.member, b, { status: 'pending', reason: '' }); named(b); return { member: mine() };
       case 'POST /api/member/terms': case 'POST /api/member/password': return { member: mine() };
+      case 'POST /api/member/picture': face = await asUrl(b); return { member: mine() };
+      case 'DELETE /api/member/picture': face = null; return { member: mine() };
       case 'POST /api/member/files/id': db.member.hasId = true; db.member.status = 'pending'; return { member: mine() };
       case 'POST /api/member/files/deposit': db.member.hasDeposit = true; db.member.status = 'pending'; return { member: mine() };
       case 'POST /api/member/deposit-back': db.member.deposit = 'asked'; return { member: mine() };
@@ -128,7 +143,7 @@
       case 'POST /api/admin/members/:id/decide': { const m = person(id); Object.assign(m, b.approve ? { status: 'approved', reason: '', deposit: 'held', depositAmount: db.config.auction.depositAmount } : { status: 'refused', reason: b.reason }); if (id === 1) step('admin', { type: b.approve ? 'memberApproved' : 'memberRefused', reason: b.reason }); return {}; }
       case 'POST /api/admin/members/:id/deposit': {
         const m = person(id); m.deposit = b.to;
-        if (b.to === 'returned') { if (db.auction) db.auction.bids = db.auction.bids.filter((x) => x.who !== (id === 1 ? 'me' : id - 100)); db.past.forEach((a) => { if (a.winnerId === id && a.status === 'ended') a.lapsed = true; }); }
+        if (b.to === 'returned') { db.auctions.forEach((a) => { if (a.status === 'live') a.bids = a.bids.filter((x) => x.who !== (id === 1 ? 'me' : id - 100)); }); db.auctions.forEach((a) => { if (a.winnerId === id && a.status === 'ended') a.lapsed = true; }); }
         if (id === 1) step('admin', { type: b.to === 'returned' ? 'depositReturned' : 'depositHeld' }); return {};
       }
       case 'POST /api/admin/members/:id/reset': person(id).help = ''; return { token: 'preview', byMail: false, username: person(id).username, mobile: person(id).mobile };
@@ -149,7 +164,7 @@
       case 'POST /api/admin/plates': { const p = check({ ...b, createdAt: Date.now() }); p.id = db.next++; db.plates.unshift(p); return p; }
       case 'PATCH /api/admin/plates/:id': { const i = db.plates.findIndex((p) => p.id === id); return db.plates[i] = check(b, db.plates[i]); }
       case 'DELETE /api/admin/plates/:id': db.plates = db.plates.filter((p) => p.id !== id); return {};
-      case 'POST /api/admin/upload': return { image: await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }) };
+      case 'POST /api/admin/upload': return { image: await asUrl(b) };
       case 'GET /api/admin/chats': { const m = db.messages.at(-1); return db.name ? [{ id: 1, name: db.name, city: db.city, kind: db.kind, last: m?.body, lastEvent: m?.event && { ...m.event, by: m.from }, lastFrom: m?.from, at: m?.at, unread: unread('admin') }] : []; }
       case 'GET /api/admin/chats/:id': return { id: 1, name: db.name, phone: db.phone, city: db.city, kind: db.kind, messages: shown() };
       case 'POST /api/admin/chats/:id': return say('admin', b);

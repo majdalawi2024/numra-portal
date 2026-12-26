@@ -3,10 +3,10 @@ const AI_LOOKS = { garage: 'Underground garage', fog: 'Foggy road', city: 'City 
 const desk = { plates: [], chats: [], settings: {}, chatId: null, last: null };
 
 function renderLogin() {
-  gate('garage', 'ADMIN', `<form id="login"><h1>${t('Your garage is waiting')}</h1><p>${t('Sign in to run the shop.')}</p>
+  gate('hero', 'ADMIN', `<form id="login"><h1>${t('Your garage is waiting')}</h1><p>${t('Sign in to run the shop.')}</p>
     <label>${t('Username')}<input id="user" dir="ltr" autocomplete="username" autocapitalize="none" required></label>
     ${passwordField('pw', 'Password', 'current-password')}<button class="btn">${t('Sign in')}</button></form>`);
-  liveGate('garage', $('#user'));
+  liveGate($('#user'), 'hero');
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     if (!await tryGate($('#login .btn'), () => api('POST', '/api/login', { username: $('#user').value, password: $('#pw').value }))) return;
@@ -33,7 +33,7 @@ async function refreshChats() {
   if (el) { el.hidden = !n; el.textContent = n; }
 }
 
-const stateOf = (p) => (p.sold ? 'Sold' : p.auction ? 'In the auction' : p.reserved ? 'Reserved' : p.visible ? 'For sale' : 'Hidden');
+const stateOf = (p) => (p.sold ? 'Sold' : p.auction === 'upcoming' ? 'Auction soon' : p.auction ? 'On auction' : p.reserved ? 'Reserved' : p.visible ? 'For sale' : 'Hidden');
 
 // ---- Dashboard ----
 const DAY = 864e5;
@@ -97,9 +97,10 @@ function paintAdminPlates() {
         <div class="what"><h2><bdi>${esc(plateLabel(p))}</bdi></h2><p>${p.price == null ? t('No price set') : esc(money(p.price)) + (p.showPrice ? '' : ` (${t('price hidden')})`)}</p>${p.auction || p.reserved ? `<p class="state live">${t(stateOf(p))}</p>` : ''}</div>
         <label class="switch"><input type="checkbox" data-set="visible" ${p.visible ? 'checked' : ''}><i></i>${t('Show in shop')}</label>
         <label class="switch"><input type="checkbox" data-set="sold" ${p.sold ? 'checked' : ''}><i></i>${t('Sold')}</label>
-        <div class="row"><button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn quiet" data-edit>${t('Edit')}</button></div>
+        <div class="row">${p.auction ? `<a class="btn quiet" href="#admin-auction">${t('See the auction')}</a>` : canSell(p) ? `<button class="btn dark" data-to-auction="${p.id}">${t('Put on auction')}</button>` : ''}<button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn quiet" data-edit>${t('Edit')}</button></div>
       </li>`).join('')}</ul>` : `<p class="lead">${t('Add the number, choose a picture and set a price. It appears in the shop as soon as you save it.')}</p>`}`);
   $('#add').onclick = () => editPlate();
+  $$('[data-to-auction]').forEach((b) => { b.onclick = () => editAuction(null, +b.dataset.toAuction); });
   $$('.stock li').forEach((li) => {
     const p = desk.plates.find((x) => x.id === +li.dataset.id);
     $('[data-edit]', li).onclick = () => editPlate(p);

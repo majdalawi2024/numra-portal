@@ -144,3 +144,25 @@ test('forgotten details go to the admin, or out by email once that is set up', a
   await same(anon('POST', '/api/member/reset', { token: link, password: 'third-password' }));
   assert.equal((await same(admin('PUT', '/api/admin/email-settings', { ...mail, smtpHost: 'evil.example.com', smtpPass: '' }))).mailReady, false, 'a saved password never goes to another server');
 });
+
+test('a profile picture is optional, private and removed with its owner', async (t) => {
+  const { admin, client, dataDir } = await start(t);
+  const zed = client(), mia = client();
+  await same(client()('POST', '/api/member/picture', PNG), 401);
+  const { member } = await same(zed('POST', '/api/member/register', person()));
+  await same(mia('POST', '/api/member/register', person({ username: 'mia', email: 'mia@example.com' })));
+  assert.equal(member.picture, null);
+  await same(zed('POST', '/api/member/picture', Buffer.from('<svg onload=alert(1)>')), 400);
+  await same(zed('POST', '/api/member/picture', PNG));
+  assert.ok((await same(zed('POST', '/api/member/picture', PNG))).member.picture);
+  const files = () => readdirSync(join(dataDir, 'private')).length;
+  assert.equal(files(), 1, 'the old picture is deleted');
+  await same(zed('GET', '/api/member/picture'));
+  await same(mia('GET', '/api/member/picture'), 404);
+  await same(client()('GET', '/api/member/picture'), 401);
+  const { id } = (await same(admin('GET', '/api/admin/members'))).find((m) => m.username === 'zed');
+  await same(zed('GET', `/api/admin/members/${id}/picture`), 401);
+  await same(admin('GET', `/api/admin/members/${id}/picture`));
+  assert.equal((await same(zed('DELETE', '/api/member/picture'))).member.picture, null);
+  assert.equal(files(), 0);
+});

@@ -93,7 +93,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
     scene: p.scene, image: p.image, price: p.price, showPrice: !!p.show_price, visible: !!p.visible,
     sold: p.sold_at != null, soldAt: p.sold_at, soldPrice: p.sold_price, createdAt: p.created_at,
   });
-  const withDeal = (p) => ({ ...p, auction: !!market.liveAuction(p.id), reserved: !p.sold && !!market.deal(p.id) });
+  const withDeal = (p) => ({ ...p, auction: market.auctionState(p.id), reserved: !p.sold && !!market.deal(p.id) });
   // What buyers may see: a hidden price, or what a plate sold for, never leaves the server.
   const publicPlate = (p) => {
     const { price, showPrice, visible, soldAt, soldPrice, ...rest } = adminPlate(p);
@@ -202,7 +202,7 @@ export function createApp({ dataDir, trustProxy = false, send }) {
   const routes = [];
   const route = (method, path, handler, opts = {}) =>
     routes.push({ method, re: new RegExp(`^${path.replace(/:id/g, '(\\d+)')}$`), handler, ...opts });
-  const members = addMembers({ db, dataDir, route, get, all, run, tx, fail, text, limit, phoneNumber, notify, fileType, send });
+  const members = addMembers({ db, dataDir, route, get, all, run, tx, fail, text, limit, phoneNumber, notify, fileType, imageType, send });
   const market = addMarket({ members, route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
 
   route('GET', '/api/config', () => config());

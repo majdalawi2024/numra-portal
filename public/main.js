@@ -10,7 +10,7 @@ function renderFrame() {
   $('#top').innerHTML = `<div class="in"><a class="logo" href="#plates">${logo}</a><nav>${inAdmin
     ? `<a href="#plates">${t('See the shop')}</a>`
     : [['plates', 'Home'], ['about', 'About us'], ['contact', 'Contact us']].map(([h, n]) => `<a href="#${h}" ${h === (location.hash.slice(1) || 'plates') ? 'aria-current="page"' : ''}>${t(n)}</a>`).join('')}
-    ${inAdmin ? '' : `<a class="me ${state.member ? 'in-now' : ''}" href="#member" aria-label="${t(state.member ? 'My account' : 'Sign in')}" title="${t(state.member ? 'My account' : 'Sign in')}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.8-6.5 8-6.5s7.4 2.1 8 6.5"/></svg></a>`}
+    ${inAdmin ? '' : profileMenu()}
     <button id="lang" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button></nav></div>`;
   $('#lang').onclick = () => { setLang(lang === 'ar' ? 'en' : 'ar'); route(); };
   $('#foot').innerHTML = `<div class="in"><strong>${name}</strong><span>${t('Special Palestinian number plates.')}</span><a href="#admin">${t('Admin')}</a>
@@ -45,7 +45,7 @@ async function route() {
       else if (hash === 'member') { if (state.member) renderMember(); else renderSignIn(); }
       else if (hash === 'pay') { if (state.member) renderPay(); else { state.after = 'pay'; renderSignIn(); } }
       else if (hash === 'join') { if (state.member) { location.replace('#member'); return; } renderRegister(); }
-      else if (hash === 'forgot') renderForgot();
+      else if (/^forgot/.test(hash)) renderForgot(hash === 'forgot-username' ? 'username' : 'password');
       else if (/^reset-/.test(hash)) renderReset(hash.slice(6));
       else renderShop();
       renderChat();

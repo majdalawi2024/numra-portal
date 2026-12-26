@@ -6,7 +6,7 @@ async function renderAdminMembers() {
   [desk.members, desk.settings] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/settings'), refreshChats()]);
   const closed = !state.config.auction?.docsOpen;
   adminShell('admin-members', `${closed ? `<p class="warn">${t('Members can’t send ID copies yet. Change the starter password first, so nobody else can open them.')} <a href="#admin-settings">${t('Change it')}</a></p>` : ''}
-    ${desk.members.length ? `<div class="bar"><h1>${t('Auction members')}</h1></div><ul class="wanted people">${desk.members.map((m) => `<li><h2><bdi>${esc(m.firstName)} ${esc(m.lastName)}</bdi></h2>
+    ${desk.members.length ? `<div class="bar"><h1>${t('Auction members')}</h1></div><ul class="wanted people">${desk.members.map((m) => `<li><h2 class="person">${avatar(m, `/admin/members/${m.id}`)}<bdi>${esc(m.firstName)} ${esc(m.lastName)}</bdi></h2>
       <div><p dir="ltr"><bdi>${esc(m.username)}</bdi></p><p class="hint"><a href="tel:${esc(m.mobile)}" dir="ltr">${esc(m.mobile)}</a></p></div>
       <div><span class="state ${m.standing === 'approved' || m.standing === 'terms' ? 'live' : memberWaits(m) ? 'wait' : ''}">${t(memberState(m))}</span>${m.help ? `<p class="hint">${t(m.help === 'username' ? 'Forgot the username' : 'Forgot the password')}</p>` : ''}</div>
       <div class="row"><button class="btn ${memberWaits(m) ? 'dark' : 'quiet'}" data-member="${m.id}">${t(memberWaits(m) ? 'Review' : 'Open')}</button></div></li>`).join('')}</ul>`
@@ -19,7 +19,7 @@ function openMember(id) {
   const file = (kind, has) => (!has ? `<div class="drop"><b>${t(kind === 'id' ? 'ID copy' : 'Deposit proof')}</b><span>${t('Not sent yet')}</span></div>`
     : `<a class="drop has" target="_blank" rel="noopener" href="${base}/${kind}" data-file><b>${t(kind === 'id' ? 'ID copy' : 'Deposit proof')}</b><span>${t('Open')}</span></a>`);
   const held = ['held', 'asked'].includes(m.deposit);
-  openDialog(`<h2><bdi>${esc(m.firstName)} ${esc(m.lastName)}</bdi></h2><div class="cols"><dl>${[['Username', m.username], ['Email', m.email], ['Mobile number', m.mobile], ['Phone', m.phone], ['Address', m.address], ['City', cityName(m.city)], ['Registered', day(m.createdAt)], ['Agreed to the terms', day(m.termsAt)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${t(k)}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
+  openDialog(`<h2 class="person">${avatar(m, `/admin/members/${id}`)}<bdi>${esc(m.firstName)} ${esc(m.lastName)}</bdi></h2><div class="cols"><dl>${[['Username', m.username], ['Email', m.email], ['Mobile number', m.mobile], ['Phone', m.phone], ['Address', m.address], ['City', cityName(m.city)], ['Registered', day(m.createdAt)], ['Agreed to the terms', day(m.termsAt)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${t(k)}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl>
     <div class="fields">${file('id', m.hasId)}${file('deposit', m.hasDeposit)}
       <p><b>${t('Security deposit')}:</b> ${t(DEPOSITS[m.deposit])}${held && m.depositAmount ? `, ${esc(money(m.depositAmount))}` : ''}</p>
       ${m.bidding || m.owes ? `<p class="warn">${t(m.owes ? 'This member won a plate that isn’t paid yet. If you return the deposit, they lose it.' : 'This member has a bid in the auction. If you return the deposit, the bid is removed.')}</p>` : ''}
