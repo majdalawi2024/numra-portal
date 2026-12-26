@@ -83,6 +83,11 @@ async function enterMember(member) {
 
 const greeting = () => { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon'; };
 
+const line = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ARROW = line('<path d="M5 12h14M13 6l6 6-6 6"/>', 'arrow');
+const HELP_ICONS = { password: line('<circle cx="8" cy="15" r="4.5"/><path d="M11.3 11.7 20 3m-4.5 4.5 3 3"/>'), username: line('<rect x="2.5" y="5" width="19" height="14" rx="3"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.6 1.6-2.2 3-2.2s2.5.6 3 2.2M15 10h3.5M15 14h3.5"/>') };
+const helpLink = (what, title, words) => `<a href="#forgot-${what}"><i>${HELP_ICONS[what]}</i><b>${t(title)}</b><span>${t(words)}</span></a>`;
+
 // Sign-in works like starting a car: the ring fills as the form does, and the round button starts the engine.
 function renderSignIn() {
   const saved = keep.get('numra-user') ?? '';
@@ -91,8 +96,8 @@ function renderSignIn() {
     ${passwordField('m-pw', 'Password', 'current-password')}<p class="hint" id="m-caps" role="status"></p>
     <label class="check"><input type="checkbox" id="m-keep" ${saved ? 'checked' : ''}><span>${t('Remember my username on this device')}</span></label>
     <div class="ignite"><button class="start" id="m-go"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle class="fill" cx="60" cy="60" r="54" pathLength="100"/></svg><span>${t('Sign in')}</span></button><p id="m-tip" role="status"></p></div>
-    <div class="help"><a href="#forgot-password"><b>${t('Forgot password')}</b><span>${t('Get a link to choose a new one')}</span></a><a href="#forgot-username"><b>${t('Forgot username')}</b><span>${t('Get your username back')}</span></a></div>
-    <p class="new">${t('New here?')} <a href="#join">${t('Become a member')}</a></p></form>
+    <div class="help">${helpLink('password', 'Forgot password', 'Get a link to choose a new one')}${helpLink('username', 'Forgot username', 'Get your username back')}</div>
+    <a class="joining" href="#join"><span><small>${t('New here?')}</small><b>${t('Become a member')}</b><span>${t('Bid on special plates in the auction')}</span></span>${ARROW}</a></form>
     <fieldset class="rides"><legend>${t('Pick your car')}</legend>${Object.keys(SCENES).map((k) => `<label><input type="radio" name="ride" value="${k}" ${k === myCar() ? 'checked' : ''}><img src="${SCENES[k].src}" alt="${t(SCENES[k].name)}" width="72" height="48"></label>`).join('')}</fieldset>`);
   $('.gate').append($('.rides'));
   const login = $('#m-login'), pw = $('#m-pw');
