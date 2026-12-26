@@ -99,6 +99,28 @@ test('deposit: asked back, returned, and the account closed with its files', asy
   assert.equal((await same(zed('GET', '/api/member'))).member, null);
 });
 
+test('payment details are for members, and a password link stops after 30 minutes', async (t) => {
+  const { admin, client, db } = await start(t, { send: async () => { throw new Error('refused'); } });
+  const zed = client(), anon = client();
+  const rules = { depositAmount: 1000, payDays: 14, extendMinutes: 2, depositInfo: '', termsEn: '', termsAr: '' };
+  await same(admin('PUT', '/api/admin/auction-settings', { ...rules, bankName: 'Test Bank', bankNumber: 'PS00TEST', walletNumber: '0590000000' }));
+  await same(zed('POST', '/api/member/register', person()));
+  assert.equal((await same(zed('GET', '/api/member/payment'))).bankNumber, 'PS00TEST');
+  await same(anon('GET', '/api/member/payment'), 401);
+  assert.ok(!JSON.stringify(await same(anon('GET', '/api/config'))).includes('PS00TEST'));
+  await same(admin('PUT', '/api/admin/auction-settings', rules));
+  assert.equal((await same(zed('GET', '/api/member/payment'))).bankName, 'Test Bank', 'left out means unchanged');
+
+  await same(admin('PUT', '/api/admin/email-settings', { smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpUser: 'shop@example.com', smtpPass: 'abcd efgh ijkl mnop', mailFrom: 'shop@example.com', siteUrl: 'https://shop.example.com' }));
+  assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'smtpPass'").get().value, 'abcdefghijklmnop');
+  const { token, byMail } = await same(admin('POST', '/api/admin/members/1/reset', {}));
+  assert.equal(byMail, false, 'the admin is told when the email fails');
+  const left = db.prepare('SELECT expires_at FROM resets').get().expires_at - Date.now();
+  assert.ok(left > 29 * 60_000 && left <= 30 * 60_000);
+  db.prepare('UPDATE resets SET expires_at = ?').run(Date.now() - 1);
+  await same(anon('POST', '/api/member/reset', { token, password: 'brand-new-pass' }), 410);
+});
+
 test('forgotten details go to the admin, or out by email once that is set up', async (t) => {
   const sent = [];
   const { admin, client } = await start(t, { send: async (config, mail) => { sent.push({ config, ...mail }); } });

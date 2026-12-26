@@ -24,7 +24,7 @@ function openMember(id) {
       <p><b>${t('Security deposit')}:</b> ${t(DEPOSITS[m.deposit])}${held && m.depositAmount ? `, ${esc(money(m.depositAmount))}` : ''}</p>
       ${m.bidding || m.owes ? `<p class="warn">${t(m.owes ? 'This member won a plate that isn’t paid yet. If you return the deposit, they lose it.' : 'This member has a bid in the auction. If you return the deposit, the bid is removed.')}</p>` : ''}
       <div class="row">${held ? `<button class="btn quiet" data-dep="returned">${t('I gave the deposit back')}</button>` : ''}${m.status === 'approved' && m.deposit !== 'held' ? `<button class="btn quiet" data-dep="held">${t(m.deposit === 'asked' ? 'Keep the deposit' : 'I have the deposit')}</button>` : ''}</div>
-      <div class="row"><button class="btn quiet" id="mm-reset">${t('Make a password reset link')}</button>${m.help ? `<button class="btn quiet" id="mm-helped">${t('Done, I helped them')}</button>` : ''}<button class="btn quiet" id="mm-chat">${t('Open chat')}</button></div></div></div>
+      <div class="row"><button class="btn quiet" id="mm-reset">${t('Send a password reset link')}</button>${m.help ? `<button class="btn quiet" id="mm-helped">${t('Done, I helped them')}</button>` : ''}<button class="btn quiet" id="mm-chat">${t('Open chat')}</button></div></div></div>
     ${m.status === 'approved' ? '' : `<label>${t('Reason, if you refuse')}<input id="mm-why" dir="auto" maxlength="300" value="${esc(m.reason)}"></label>`}
     <div class="row">${m.status === 'approved' ? `<button class="btn danger" id="mm-no">${t('Take away approval')}</button>` : `<button class="btn dark" id="mm-yes" ${m.hasId && m.hasDeposit ? '' : 'disabled'}>${t('Approve')}</button>${m.status === 'refused' ? '' : `<button class="btn danger" id="mm-no">${t('Refuse')}</button>`}`}${held ? '' : `<button class="btn danger" id="mm-del">${t('Delete member')}</button>`}</div>`, 'wide member');
   const act = (sel, fn, words) => { if ($(sel)) $(sel).onclick = () => busy($(sel), async () => { if (await fn() === false) return; dialog.close(); if (words) toast(t(words)); await renderAdminMembers(); }); };
@@ -37,8 +37,8 @@ function openMember(id) {
   $$('[data-file]').forEach((a) => { a.onclick = (e) => { if (window.NoorApi.demo) { e.preventDefault(); toast(t('This preview doesn’t keep documents.')); } }; });
   $('#mm-reset').onclick = () => busy($('#mm-reset'), async () => {
     const r = await api('POST', `${base}/reset`, {}), link = `${location.origin}${location.pathname}#reset-${r.token}`;
-    const words = t('Your Numra username is {u}. Choose a new password here, within one day: {l}', { u: r.username, l: link });
-    openDialog(`<h2>${t('Password reset link')}</h2><p>${t(r.byMail ? 'We emailed it to the member. You can also send it yourself.' : 'Send this to the member. It works once, for one day.')}</p><p class="linkbox" dir="ltr">${esc(link)}</p>
+    const words = t('Your Numra username is {u}. Choose a new password here, within 30 minutes: {l}', { u: r.username, l: link });
+    openDialog(`<h2>${t('Password reset link')}</h2><p>${t(r.byMail ? 'We emailed it to the member. It works once, for 30 minutes. You can also send it yourself.' : 'The email didn’t go out, or email is off. Send this to the member yourself. It works once, for 30 minutes.')}</p><p class="linkbox" dir="ltr">${esc(link)}</p>
       <div class="row"><button class="btn" id="mm-copy">${t('Copy link')}</button><a class="btn quiet" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(words)}">${t('Send on WhatsApp')}</a></div>
       <p class="hint">${t('Check that you’re writing to {n}, the number on the account.', { n: ltr(esc(r.mobile)) })}</p>`, 'small');
     $('#mm-copy').onclick = () => navigator.clipboard.writeText(link).then(() => toast(t('Link copied')), () => toast(t('Select the link and copy it')));
@@ -52,7 +52,9 @@ async function renderAuctionSettings(box) {
   if (!box.isConnected) return;
   box.insertAdjacentHTML('beforeend', `<form class="sheet" id="rules-form"><h1>${t('Auction rules')}</h1>
       <label>${esc(t('Security deposit in {c}', { c: state.config.currency }))}<input id="u-amount" inputmode="numeric" dir="ltr" maxlength="16" value="${s.depositAmount ?? ''}"></label>
-      <label>${t('How members pay the deposit')}<textarea id="u-info" dir="auto" rows="3" maxlength="1000">${esc(s.depositInfo)}</textarea></label>
+      <h2>${t('Payment details')}</h2><p class="hint">${t('Members see these in their account and can print them.')}</p>
+      ${[['Bank transfer', 'bankName', 'Bank and branch', 'bankHolder', 'bankNumber', 'Account number or IBAN'], ['E-wallet', 'walletName', 'Wallet name', 'walletHolder', 'walletNumber', 'Wallet number']].map(([title, name, nameWords, holder, number, numberWords]) => `<h3>${t(title)}</h3>${[[name, nameWords], [holder, 'Name on the account'], [number, numberWords]].map(([k, w]) => `<label>${t(w)}<input id="u-${k}" dir="auto" maxlength="120" autocomplete="off" value="${esc(s[k])}"></label>`).join('')}`).join('')}
+      <label>${t('Other payment instructions')}<textarea id="u-info" dir="auto" rows="3" maxlength="1000">${esc(s.depositInfo)}</textarea></label>
       <div class="pair"><label>${t('Days the winner has to pay')}<input id="u-days" type="number" min="1" max="90" required value="${s.payDays}"></label>
       <label>${t('Minutes added by a late bid (0 is off)')}<input id="u-min" type="number" min="0" max="30" required value="${s.extendMinutes}"></label></div>
       <h2>${t('Auction terms')}</h2><p class="hint">${t('Leave empty to use the ready-made terms. If you change these rules, members agree again before they bid.')} <a href="#terms">${t('Read the terms')}</a></p>
@@ -63,7 +65,7 @@ async function renderAuctionSettings(box) {
       <div class="pair"><label>${t('Mail server')}<input id="e-host" dir="ltr" maxlength="120" value="${esc(s.smtpHost)}" placeholder="smtp.gmail.com"></label>
       <label>${t('Port')}<select id="e-port"><option ${s.smtpPort === 465 ? 'selected' : ''}>465</option><option ${s.smtpPort === 587 ? 'selected' : ''}>587</option></select></label></div>
       <label>${t('Username')}<input id="e-user" dir="ltr" autocomplete="off" maxlength="120" value="${esc(s.smtpUser)}"></label>
-      <label>${t(s.mailReady ? 'Replace the email password' : 'Email password')}<input id="e-pass" type="password" autocomplete="new-password" maxlength="300"></label><p class="hint">${t('With Gmail, use an app password, not your normal one.')}</p>
+      <label>${t(s.mailReady ? 'Replace the email password' : 'Email password')}<input id="e-pass" type="password" autocomplete="new-password" maxlength="300"></label><p class="hint">${t('With Gmail: server smtp.gmail.com, port 465, your full Gmail address as the username, and an app password instead of your normal one.')}</p>
       <label>${t('Shop web address')}<input id="e-site" dir="ltr" maxlength="120" value="${esc(s.siteUrl)}" placeholder="https://"></label>
       <div class="row"><button class="btn">${t('Save email')}</button>${s.mailReady ? `<button type="button" class="btn quiet" id="e-test">${t('Send a test')}</button>` : ''}</div></form>`}`);
   $('#rules-form').onsubmit = (e) => {
@@ -71,7 +73,7 @@ async function renderAuctionSettings(box) {
     const typed = $('#u-amount').value.trim(), amount = typed ? wholeNumber(typed) : null;
     if (typed && !amount) return toast(t('Enter an amount in whole numbers.'));
     busy($('#rules-form .btn'), async () => {
-      await api('PUT', '/api/admin/auction-settings', { depositAmount: amount, payDays: +$('#u-days').value, extendMinutes: +$('#u-min').value, depositInfo: $('#u-info').value, termsEn: $('#u-en').value, termsAr: $('#u-ar').value });
+      await api('PUT', '/api/admin/auction-settings', { depositAmount: amount, payDays: +$('#u-days').value, extendMinutes: +$('#u-min').value, depositInfo: $('#u-info').value, ...Object.fromEntries(['bankName', 'bankHolder', 'bankNumber', 'walletName', 'walletHolder', 'walletNumber'].map((k) => [k, $(`#u-${k}`).value])), termsEn: $('#u-en').value, termsAr: $('#u-ar').value });
       state.config = await api('GET', '/api/config');
       toast(t('Settings saved'));
     });

@@ -43,6 +43,7 @@ async function route() {
       else if (hash === 'contact') renderContact();
       else if (hash === 'terms') renderTerms();
       else if (hash === 'member') { if (state.member) renderMember(); else renderSignIn(); }
+      else if (hash === 'pay') { if (state.member) renderPay(); else { state.after = 'pay'; renderSignIn(); } }
       else if (hash === 'join') { if (state.member) { location.replace('#member'); return; } renderRegister(); }
       else if (hash === 'forgot') renderForgot();
       else if (/^reset-/.test(hash)) renderReset(hash.slice(6));

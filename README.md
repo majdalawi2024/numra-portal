@@ -27,7 +27,7 @@ In **Admin > Settings** you can change the shop name, the currency and the OpenA
 - **Offers**: accept, refuse or suggest a price in the chat. An accepted offer reserves the plate until you mark it as sold or cancel the deal.
 - **Auction**: one at a time. Only approved members with a security deposit can bid. The highest bid wins when the time is up, and the plate is on hold for 14 days. If it isn't paid by then, the deposit is marked as lost and you send the plate back to auction, back to sale, or mark it as sold.
 - **Members**: people register with their details, an ID copy and a deposit proof, and you approve or refuse them. Files are kept in `data/private` and open only for a signed-in admin. ID copies are refused while the admin password is still `admin`. The portal takes no payments; it only records deposits.
-- **Auction rules** and **Email** are in Settings: deposit amount (1,000 at first), how to pay it, days to pay, late-bid minutes, terms in both languages, and the SMTP account for sending email. Without email, members see news in their account and you pass on password links yourself.
+- **Auction rules** and **Email** are in Settings: deposit amount (1,000 at first), bank and e-wallet details that members can print, days to pay, late-bid minutes, terms in both languages, and the SMTP account for sending email (Gmail works with an app password). Password reset links last 30 minutes. Without email, members see news in their account and you pass on password links yourself.
 
 ## Put it online
 

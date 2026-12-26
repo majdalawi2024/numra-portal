@@ -4,8 +4,9 @@ const rulesNow = () => ({ depositAmount: null, payDays: 14, extendMinutes: 2, de
 
 async function loadMember() {
   state.member = (await api('GET', '/api/member').catch(() => ({}))).member ?? null;
+  state.pay = state.member && /^#(member|pay)$/.test(location.hash) ? await api('GET', '/api/member/payment').catch(() => null) : null;
   // These pages show the deposit and terms, which the admin may have changed since this page was opened.
-  if (/^#(member|join|terms)$/.test(location.hash)) state.config = await api('GET', '/api/config').catch(() => state.config);
+  if (/^#(member|join|terms|pay)$/.test(location.hash)) state.config = await api('GET', '/api/config').catch(() => state.config);
 }
 
 // ---- The scene behind every sign-in page: a car whose plate shows what is typed, with lights that move ----
@@ -92,7 +93,7 @@ function renderForgot() {
     e.preventDefault();
     let out;
     if (!await tryGate($('#m-forgot .btn'), async () => { out = await api('POST', '/api/member/forgot', { who: $('#m-who').value, what: $('[name=what]:checked').value }); })) return;
-    $('.pass').innerHTML = `<div class="done"><h1>${t('Request sent')}</h1><p>${t(out.byMail ? 'If an account matches, an email is on its way. Check your spam folder too.' : 'If an account matches, the shop will contact you on your mobile number with the next step.')}</p><a class="btn" href="#member">${t('Back to sign in')}</a></div>`;
+    $('.pass').innerHTML = `<div class="done"><h1>${t('Request sent')}</h1><p>${t(out.byMail ? 'If an account matches, an email is on its way. A password link works for 30 minutes. Check your spam folder too.' : 'If an account matches, the shop will contact you on your mobile number with the next step.')}</p><a class="btn" href="#member">${t('Back to sign in')}</a></div>`;
   };
 }
 
@@ -144,7 +145,7 @@ function renderRegister() {
       <label>${t('Email')}<input id="r-email" type="email" dir="ltr" autocomplete="email" maxlength="120" required></label>
       ${passwordField('r-password', 'Password, 10 characters or more', 'new-password', 'minlength="10" maxlength="200"')}</div>
     <div data-step hidden><p>${t('Write your name exactly as it is on your ID.')}</p>${memberFields()}</div>
-    <div data-step hidden>${depositNote()}${rulesNow().docsOpen ? `${docInput('id')}${docInput('deposit')}<p class="hint">${t('You can also add these later from your account. Only the shop can open them.')}</p>` : `<p class="hint">${t('We’ll ask for your ID and deposit proof later, in your account.')}</p>`}
+    <div data-step hidden>${depositNote()}${rulesNow().docsOpen ? `${docInput('id')}${docInput('deposit')}<p class="hint">${t('You can add these later. After you register, your account shows how to pay the deposit. Only the shop can open these files.')}</p>` : `<p class="hint">${t('We’ll ask for your ID and deposit proof later, in your account.')}</p>`}
       <label class="check"><input type="checkbox" id="r-terms" required><span>${t('I have read and agree to the')} <button type="button" class="link" id="r-read">${t('auction terms')}</button></span></label></div>
     <div class="row"><button type="button" class="btn quiet" id="r-back" hidden>${t('Back')}</button><button class="btn" id="r-next">${t('Continue')}</button></div>
     <p class="new">${t('Already a member?')} <a href="#member">${t('Sign in')}</a></p></form>`);
@@ -206,6 +207,22 @@ function renderTerms() {
     <div class="row">${state.member ? `<a class="btn" href="#member">${t('My account')}</a>` : `<a class="btn" href="#join">${t('Become a member')}</a>`}</div></section>`;
 }
 
+// ---- Payment details, on a page that prints cleanly ----
+const PAY_WAYS = [['Bank transfer', 'bankName', 'Bank and branch', 'bankHolder', 'bankNumber', 'Account number or IBAN'], ['E-wallet', 'walletName', 'Wallet name', 'walletHolder', 'walletNumber', 'Wallet number']];
+function renderPay() {
+  const m = state.member, r = rulesNow(), ways = PAY_WAYS.filter((w) => state.pay?.[w[4]]);
+  const owed = [...(m.deposit === 'held' || m.deposit === 'asked' || !r.depositAmount ? [] : [[t('Security deposit'), money(r.depositAmount)]]),
+    ...m.wins.filter((w) => !w.sold && !w.lapsed).map((w) => [plateLabel(w), `${money(w.price)}, ${t('by {d}', { d: day(w.payBy) })}`])];
+  const row = (k, v) => `<div><dt>${esc(k)}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`;
+  $('#main').innerHTML = `<section class="page pay-page in"><a class="back" href="#member">${t('My account')}</a><article class="slip"><img src="icon.svg" alt="" width="44" height="44"><h1>${t('Payment details')}</h1>
+      ${owed.length ? `<h2>${t('To pay')}</h2><dl>${owed.map(([k, v]) => row(k, v)).join('')}</dl>` : ''}
+      ${ways.map(([title, name, nameWords, holder, number, numberWords]) => `<h2>${t(title)}</h2><dl>${[[name, nameWords], [holder, 'Name on the account'], [number, numberWords]].filter(([k]) => state.pay[k]).map(([k, w]) => row(t(w), state.pay[k])).join('')}</dl>`).join('') || `<p>${t('The shop will send you the payment details in the chat.')}</p>`}
+      ${r.depositInfo ? `<p class="note" dir="auto">${esc(r.depositInfo)}</p>` : ''}
+      <h2>${t('Write this with your payment')}</h2><p class="ref" dir="ltr">${esc(m.username)}</p><p>${t('Keep the receipt. For the deposit, add a photo or PDF of it to your account.')}</p></article>
+    <div class="row"><button class="btn" id="print">${t('Print')}</button><button class="btn quiet" data-chat="">${t('Ask a question')}</button></div></section>`;
+  $('#print').onclick = () => print();
+}
+
 // ---- Account page ----
 const STANDINGS = {
   papers: ['Add your documents', 'We need a copy of your ID and the proof of your security deposit before we can approve you.'],
@@ -231,9 +248,9 @@ function renderMember() {
       <div class="row">${m.standing === 'terms' ? `<a class="btn quiet" href="#terms">${t('Read the terms')}</a><button class="btn" id="m-agree">${t('I agree')}</button>` : ''}${m.standing === 'approved' && state.auction?.live ? `<a class="btn" href="#plate-${state.auction.plateId}">${t('Go to the auction')}</a>` : ''}</div></div>
       <ol class="track">${['Account', 'Documents', 'Approval', 'Bidding'].map((s, i) => `<li class="${done[i] ? 'did' : ''}">${t(s)}</li>`).join('')}</ol></header>
     ${m.wins.map((w) => `<section class="win"><div class="frame">${platePicture(state.plates.find((p) => p.id === w.plateId) ?? { number: w.number, code: w.code, scene: 'garage' })}</div><div class="facts"><h2>${esc(t(w.sold ? '{p} is yours' : w.lapsed ? '{p} is no longer on hold for you' : 'You won {p}', { p: plateLabel(w) }))}</h2><p class="big">${esc(money(w.price))}</p>
-      ${w.sold || w.lapsed || !w.payBy ? '' : `<p>${esc(t('Pay in full and collect it by {d}.', { d: day(w.payBy) }))}</p>${clockBox({ endsAt: w.payBy })}`}<button class="btn dark" data-chat="${w.plateId}">${t('Open chat')}</button></div></section>`).join('')}
+      ${w.sold || w.lapsed || !w.payBy ? '' : `<p>${esc(t('Pay in full and collect it by {d}.', { d: day(w.payBy) }))}</p>${clockBox({ endsAt: w.payBy })}`}<div class="row">${w.sold || w.lapsed ? '' : `<a class="btn" href="#pay">${t('Payment details')}</a>`}<button class="btn dark" data-chat="${w.plateId}">${t('Open chat')}</button></div></div></section>`).join('')}
     <div class="sheets"><section class="sheet"><h2>${t('Documents')}</h2>${doc('id', m.hasId)}${doc('deposit', m.hasDeposit)}<p class="hint">${t('Only the shop can open these files.')}</p></section>
-      <section class="sheet"><h2>${t('Security deposit')}</h2><p class="big">${m.depositAmount && ['held', 'asked'].includes(m.deposit) ? esc(money(m.depositAmount)) : ''}</p><p>${t(DEPOSITS[m.deposit])}</p>${m.deposit === 'held' ? `<p class="hint">${t('It is not part of the price of a plate.')}</p><button class="btn quiet" id="m-back">${t('Ask for my deposit back')}</button>` : depositNote()}<p><a href="#terms">${t('Auction terms')}</a></p></section>
+      <section class="sheet"><h2>${t('Security deposit')}</h2><p class="big">${m.depositAmount && ['held', 'asked'].includes(m.deposit) ? esc(money(m.depositAmount)) : ''}</p><p>${t(DEPOSITS[m.deposit])}</p>${m.deposit === 'held' ? `<p class="hint">${t('It is not part of the price of a plate.')}</p><button class="btn quiet" id="m-back">${t('Ask for my deposit back')}</button>` : depositNote()}<p><a class="btn quiet" href="#pay">${t('Payment details')}</a></p><p><a href="#terms">${t('Auction terms')}</a></p></section>
       <form class="sheet" id="m-details"><h2>${t('Your details')}</h2>${locked ? `<dl>${[['Username', m.username], ['Email', m.email], ['Mobile number', m.mobile], ['Phone', m.phone], ['Address', m.address], ['City', cityName(m.city)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${t(k)}</dt><dd><bdi>${esc(v)}</bdi></dd></div>`).join('')}</dl><p class="hint">${t('To change these, ask us in the chat.')}</p>`
     : `${memberFields(m)}<div class="row"><button class="btn quiet">${t('Save details')}</button></div>`}</form>
       <form class="sheet" id="m-pass"><h2>${t('Password')}</h2>${passwordField('m-old', 'Current password', 'current-password')}${passwordField('m-next', 'New password, 10 characters or more', 'new-password', 'minlength="10"')}

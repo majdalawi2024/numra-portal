@@ -1,6 +1,6 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-6', now = Date.now();
+  const KEY = 'numra-demo-7', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
@@ -107,6 +107,7 @@
       case 'POST /api/admin/auctions/:id/cancel': { const a = db.auction?.id === id ? db.auction : db.past.find((x) => x.id === id); a.status = 'cancelled'; if (a === db.auction) { db.past.unshift(a); db.auction = null; } if (a.bids.some((x) => x.who === 'me')) step('admin', { type: 'stopped' }, a.plateId); return {}; }
       case 'POST /api/admin/auctions/:id/bidder': { const a = db.auction; if (b.buyerId === 1) { a.out = b.status !== 'approved'; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
       case 'GET /api/member': return { member: mine() };
+      case 'GET /api/member/payment': return db.payment ?? { bankName: 'Example Bank', bankHolder: 'Example name', bankNumber: 'PS00 EXAMPLE 0000', walletName: 'Example Wallet', walletHolder: 'Example name', walletNumber: '000 000 0000' };
       case 'POST /api/member/register': {
         for (const k of DETAILS.slice(0, 5)) if (!b[k]?.trim()) no('Something went wrong. Try again.');
         db.member = { id: 1, buyerId: 1, username: b.username, email: b.email, status: 'pending', deposit: 'none', depositAmount: null, reason: '', help: '', hasId: false, hasDeposit: false, createdAt: Date.now(), termsAt: Date.now(), ...Object.fromEntries(DETAILS.map((k) => [k, b[k]])) };
@@ -133,8 +134,8 @@
       case 'POST /api/admin/members/:id/reset': person(id).help = ''; return { token: 'preview', byMail: false, username: person(id).username, mobile: person(id).mobile };
       case 'POST /api/admin/members/:id/helped': person(id).help = ''; return {};
       case 'DELETE /api/admin/members/:id': if (id === 1) { db.member = null; db.signedIn = false; } else db.people = db.people.filter((m) => m.id !== id); return {};
-      case 'GET /api/admin/auction-settings': return db.config.auction;
-      case 'PUT /api/admin/auction-settings': Object.assign(db.config.auction, b); return db.config.auction;
+      case 'GET /api/admin/auction-settings': return { ...await answer('GET', '/api/member/payment'), ...db.config.auction };
+      case 'PUT /api/admin/auction-settings': for (const [k, v] of Object.entries(b)) { if (/^(bank|wallet)/.test(k)) (db.payment ??= {})[k] = v; else db.config.auction[k] = v; } return db.config.auction;
       case 'GET /api/config': return db.config;
       case 'GET /api/me': return { admin: db.admin };
       case 'POST /api/login': if (b.username.trim().toLowerCase() !== 'admin' || b.password !== 'admin') no('Wrong username or password.'); db.admin = true; return {};
