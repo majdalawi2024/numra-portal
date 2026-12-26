@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb } from '../lib/db.js';
-import { start } from './helper.js';
+import { PNG, start } from './helper.js';
 
 const HOUR = 3_600_000;
-async function shop(t) {
-  const app = await start(t);
+async function shop(t, options) {
+  const app = await start(t, options);
   const plate = async (number, o = {}) => (await app.admin('POST', '/api/admin/plates', { code: 'H', number, price: 20000, ...o })).body;
   let n = 0;
   const person = async (name) => {
@@ -19,7 +19,17 @@ async function shop(t) {
   };
   const ok = async (promise, status = 200) => { const r = await promise; assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
   const chatOf = async (name) => ok(app.admin('GET', `/api/admin/chats/${(await app.admin('GET', '/api/admin/chats')).body.find((c) => c.name === name).id}`));
-  return { ...app, plate, person, ok, chatOf };
+  const details = (name) => ({ username: name, email: `${name}@example.com`, password: 'long-enough-1', firstName: name, lastName: 'Tester', address: 'Main Street 1', city: 'Jenin', mobile: `059100000${n++}`, terms: true });
+  const member = async (name, { approve = true } = {}) => {
+    const call = app.client();
+    await ok(call('POST', '/api/member/register', details(name)));
+    if (!approve) return call;
+    for (const kind of ['id', 'deposit']) await ok(call('POST', `/api/member/files/${kind}`, PNG));
+    call.id = (await ok(app.admin('GET', '/api/admin/members'))).find((m) => m.username === name).id;
+    await ok(app.admin('POST', `/api/admin/members/${call.id}/decide`, { approve: true }));
+    return call;
+  };
+  return { ...app, plate, person, member, details, ok, chatOf };
 }
 
 test('new routes need a sign-in or a buyer’s details', async (t) => {
@@ -30,7 +40,10 @@ test('new routes need a sign-in or a buyer’s details', async (t) => {
     ['POST', '/api/admin/auctions'], ['POST', '/api/admin/auctions/1/cancel'], ['POST', '/api/admin/auctions/1/bidder']]) await ok(anon(m, path, m === 'GET' ? undefined : {}), 401);
   await ok(anon('POST', '/api/offers', { plateId: p.id, amount: 5 }), 403);
   await ok(anon('POST', '/api/wants', { number: '1' }), 403);
-  await ok(anon('POST', '/api/auction/1/bid', { amount: 5 }), 403);
+  await ok(anon('POST', '/api/auction/1/bid', { amount: 5 }), 401);
+  for (const [m, path] of [['GET', '/api/admin/members'], ['GET', '/api/admin/members/1/id'], ['GET', '/api/admin/members/1/deposit'], ['POST', '/api/admin/members/1/decide'], ['POST', '/api/admin/members/1/deposit'], ['POST', '/api/admin/members/1/reset'],
+    ['DELETE', '/api/admin/members/1'], ['GET', '/api/admin/auction-settings'], ['PUT', '/api/admin/auction-settings'], ['PUT', '/api/admin/email-settings'], ['POST', '/api/admin/email-test'],
+    ['PUT', '/api/member'], ['POST', '/api/member/files/id'], ['POST', '/api/member/deposit-back'], ['POST', '/api/member/password'], ['POST', '/api/member/terms']]) await ok(anon(m, path, m === 'GET' ? undefined : {}), 401);
   assert.deepEqual(await ok(anon('GET', '/api/auction')), {});
 });
 
@@ -83,11 +96,11 @@ test('an offer can be countered, accepted once, cancelled and recorded as the sa
   await ok(admin('POST', `/api/admin/offers/${other.id}`, { action: 'accept' }));
 });
 
-test('auction: approval, simultaneous bids, privacy, late bids, winner', async (t) => {
-  const { admin, client, person, plate, ok, db, chatOf } = await shop(t);
+test('auction: members only, simultaneous bids, privacy, late bids, winner, 14-day hold', async (t) => {
+  const { admin, client, person, member, plate, ok, db, chatOf } = await shop(t);
   const names = ['Ana', 'Ben', 'Cem', 'Dia', 'Eli', 'Fay', 'Gus', 'Hal'];
   const people = [];
-  for (const n of names) people.push(await person(n));
+  for (const n of names) people.push(await member(n));
   const p = await plate('77777'), q = await plate('88888');
   const make = (o) => admin('POST', '/api/admin/auctions', { plateId: p.id, startPrice: 1000, step: 100, endsAt: Date.now() + HOUR, terms: 'Deposit first', ...o });
   for (const bad of [{ startPrice: 0 }, { step: 1.5 }, { endsAt: Date.now() }, { endsAt: 'soon' }]) await ok(make(bad), 400);
@@ -98,11 +111,8 @@ test('auction: approval, simultaneous bids, privacy, late bids, winner', async (
   await ok(admin('DELETE', `/api/admin/plates/${p.id}`), 409);
 
   const bid = (who, amount) => people[who]('POST', `/api/auction/${a.id}/bid`, { amount });
-  await ok(bid(0, 1000), 403);
-  for (const call of people) assert.equal((await ok(call('POST', `/api/auction/${a.id}/join`, {}))).me, 'pending');
-  await ok(bid(0, 1000), 403);
-  const ids = Object.fromEntries((await ok(admin('GET', '/api/admin/auctions')))[0].bidders.map((b) => [b.name, b.id]));
-  for (const n of names) await ok(admin('POST', `/api/admin/auctions/${a.id}/bidder`, { buyerId: ids[n], status: 'approved' }));
+  await ok((await person('Guest'))('POST', `/api/auction/${a.id}/bid`, { amount: 1000 }), 401);
+  await ok((await member('Newbie', { approve: false }))('POST', `/api/auction/${a.id}/bid`, { amount: 1000 }), 403);
   await ok(bid(0, 999), 409);
 
   // Eight people send the same bid at once: exactly one may get it.
@@ -111,11 +121,12 @@ test('auction: approval, simultaneous bids, privacy, late bids, winner', async (
     assert.equal(got.filter((r) => r.status === 200).length, 1, `one winner at ${amount}`);
     assert.ok(got.every((r) => [200, 409].includes(r.status)));
   }
+  const ids = Object.fromEntries((await ok(admin('GET', '/api/admin/chats'))).map((c) => [c.name.split(' ')[0], c.id]));
   const rows = db.prepare('SELECT amount FROM bids ORDER BY id').all().map((r) => r.amount);
   assert.deepEqual(rows, [1000, 1100, 1200]);
 
   const outside = JSON.stringify(await ok(client()('GET', '/api/auction')));
-  for (const n of [...names, '05900', 'Ramallah']) assert.ok(!outside.includes(n), `${n} stays private`);
+  for (const n of [...names, 'Tester', '05910', 'Jenin', 'example.com']) assert.ok(!outside.includes(n), `${n} stays private`);
   const lead = (await Promise.all(people.map((c) => ok(c('GET', '/api/auction'))))).findIndex((x) => x.bids[0].mine);
   await ok(bid(lead, 5000), 409);
   await ok(admin('DELETE', `/api/admin/chats/${ids[names[lead]]}`), 409);
@@ -133,10 +144,35 @@ test('auction: approval, simultaneous bids, privacy, late bids, winner', async (
   await ok(bid((lead + 2) % 8, 9000), 409);
   const over = await ok(people[lead]('GET', '/api/auction'));
   assert.deepEqual([over.live, over.top, over.bids[0].mine], [false, 1200, true]);
-  const wins = (await chatOf(names[lead])).messages.filter((m) => m.event?.type === 'won');
-  assert.equal(wins.length, 1);
-  assert.ok((await ok(client()('GET', '/api/plates'))).find((x) => x.id === p.id).reserved);
-  assert.equal((await ok(admin('PATCH', `/api/admin/plates/${p.id}`, { sold: true }))).soldPrice, 1200);
+  assert.ok(over.winner > 0 && !JSON.stringify(over).includes(names[lead]), 'the winner is announced by number');
+  const chat = async (i) => (await ok(people[i]('GET', '/api/chat'))).messages.map((m) => m.event).filter(Boolean);
+  const [win] = (await chat(lead)).filter((e) => e.type === 'won');
+  assert.ok(Math.abs(win.payBy - Date.now() - 14 * 24 * HOUR) < 60_000);
+  for (const i of [(lead + 2) % 8, (lead + 3) % 8]) assert.ok((await chat(i)).every((e) => e.type !== 'won'));
+
+  // On hold: reserved, and it can't go back until the time is up.
+  const reserved = async () => (await ok(client()('GET', '/api/plates'))).find((x) => x.id === p.id).reserved;
+  assert.ok(await reserved());
+  await ok(admin('POST', `/api/admin/auctions/${a.id}/cancel`, {}), 409);
+  const account = async () => (await ok(people[lead]('GET', '/api/member'))).member;
+  assert.equal((await account()).deposit, 'held');
+  db.prepare('UPDATE auctions SET pay_by = ?').run(Date.now() - 1);
+  assert.equal((await account()).deposit, 'lost');
+  assert.equal((await account()).standing, 'deposit');
+  assert.equal((await chat(lead)).filter((e) => e.type === 'lapsed').length, 1);
+  assert.ok(await reserved(), 'the admin decides, not the clock');
+  await ok(admin('POST', `/api/admin/auctions/${a.id}/cancel`, {}));
+  assert.ok(!await reserved());
+
+  // Paid in time: sold at the winning bid, and the deposit stays.
+  const again = await ok(make());
+  await ok(people[(lead + 2) % 8]('POST', `/api/auction/${again.id}/bid`, { amount: 3000 }));
+  await ok(people[lead]('POST', `/api/auction/${again.id}/bid`, { amount: 4000 }), 403);
+  db.prepare("UPDATE auctions SET ends_at = ? WHERE status = 'live'").run(Date.now() - 1);
+  assert.equal((await ok(admin('PATCH', `/api/admin/plates/${p.id}`, { sold: true }))).soldPrice, 3000);
+  db.prepare('UPDATE auctions SET pay_by = ? WHERE id = ?').run(Date.now() - 1, again.id);
+  const paid = (await ok(people[(lead + 2) % 8]('GET', '/api/member'))).member;
+  assert.deepEqual([paid.deposit, paid.wins[0].sold], ['held', true]);
 
   // The next auction can start, and stopping it frees the plate.
   const b = await ok(make({ plateId: q.id }));
@@ -145,15 +181,13 @@ test('auction: approval, simultaneous bids, privacy, late bids, winner', async (
 });
 
 test('only one outbid notice waits, and automatic messages do not hide unread ones', async (t) => {
-  const { admin, person, plate, ok } = await shop(t);
-  const zed = await person('Zed'), mia = await person('Mia'), p = await plate('77777');
+  const { admin, member, plate, ok } = await shop(t);
+  const zed = await member('Zed'), mia = await member('Mia'), p = await plate('77777');
   const a = await ok(admin('POST', '/api/admin/auctions', { plateId: p.id, startPrice: 10, step: 1, endsAt: Date.now() + HOUR }));
-  for (const c of [zed, mia]) await ok(c('POST', `/api/auction/${a.id}/join`, {}));
-  for (const b of (await ok(admin('GET', '/api/admin/auctions')))[0].bidders) await ok(admin('POST', `/api/admin/auctions/${a.id}/bidder`, { buyerId: b.id, status: 'approved' }));
   await ok(zed('POST', '/api/chat', { body: 'Hello?' }));
   for (let n = 10; n < 16; n += 2) { await ok(zed('POST', `/api/auction/${a.id}/bid`, { amount: n })); await ok(mia('POST', `/api/auction/${a.id}/bid`, { amount: n + 1 })); }
   assert.equal((await ok(zed('GET', '/api/chat'))).messages.filter((m) => m.event?.type === 'outbid').length, 1);
-  assert.equal((await ok(admin('GET', '/api/admin/chats'))).find((c) => c.name === 'Zed').unread, 2);
+  assert.equal((await ok(admin('GET', '/api/admin/chats'))).find((c) => c.name === 'Zed Tester').unread, 1);
 });
 
 test('a database from the previous version keeps its plates, chats and buyers', () => {

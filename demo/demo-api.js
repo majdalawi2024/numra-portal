@@ -1,11 +1,14 @@
 // Stands in for the server in the online preview. Data stays in this browser only.
 (() => {
-  const KEY = 'numra-demo-5', now = Date.now();
+  const KEY = 'numra-demo-6', now = Date.now();
   const P = (id, number, code, scene, price, o = {}) => ({ id, code, number, note: '', style: 'green', scene, picture: 'drawn', image: null, price, showPrice: true, visible: true, sold: false, createdAt: now, ...o });
   const ago = (listed, sold) => ({ createdAt: now - listed * 864e5, ...(sold != null && { sold: true, soldAt: now - sold * 864e5 }) });
   let db = {
-    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '' }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [], offers: [], wants: [{ id: 1, number: '777', code: '', budget: 25000, toldPlate: null, who: 'Lina', city: 'Nablus' }],
-    auction: { id: 1, plateId: 13, startPrice: 20000, step: 500, endsAt: now + 2.2 * 864e5, terms: '', status: 'live', me: null, bids: [[1, 20000, 30], [2, 21000, 22], [1, 22500, 9], [3, 23000, 2]].map(([who, amount, h], i) => ({ id: i + 1, who, amount, at: now - h * 36e5 })) }, past: [],
+    config: { shopName: 'Numra', currency: 'ILS', aboutEn: '', aboutAr: '', phone: '', whatsapp: '', email: '', tiktok: '', address: '', auction: { depositAmount: 1000, payDays: 14, extendMinutes: 2, depositInfo: '', termsEn: '', termsAr: '', docsOpen: true } }, next: 100, seen: { buyer: 0, admin: 0 }, admin: false, name: null, phone: '', city: '', kind: '', messages: [], offers: [], wants: [{ id: 1, number: '777', code: '', budget: 25000, toldPlate: null, who: 'Lina', city: 'Nablus' }],
+    auction: { id: 1, plateId: 13, startPrice: 20000, step: 500, endsAt: now + 2.2 * 864e5, terms: '', status: 'live', bids: [[1, 20000, 30], [2, 21000, 22], [1, 22500, 9], [3, 23000, 2]].map(([who, amount, h], i) => ({ id: i + 1, who, amount, at: now - h * 36e5 })) },
+    past: [{ id: 2, plateId: 5, startPrice: 15000, step: 500, endsAt: now - 5 * 864e5, payBy: now + 9 * 864e5, terms: '', status: 'ended', finalPrice: 21500, winnerId: 102, bids: [{ id: 1, who: 1, amount: 21000, at: now - 5.1 * 864e5 }, { id: 2, who: 2, amount: 21500, at: now - 5.05 * 864e5 }] }],
+    member: null, signedIn: false,
+    people: [['Lina', 'Example', 'lina77', 'Nablus', 'approved', 'held'], ['Omar', 'Example', 'omar_x', 'Ramallah', 'approved', 'held'], ['Sami', 'Example', 'sami9', 'Hebron', 'approved', 'held'], ['Rana', 'Example', 'rana55', 'Jenin', 'pending', 'none']].map(([firstName, lastName, username, city, status, deposit], i) => ({ id: 101 + i, buyerId: 101 + i, firstName, lastName, username, city, status, deposit, email: `${username}@example.com`, address: 'Main Street 1', mobile: '0590000000', phone: '', reason: '', hasId: true, hasDeposit: true, depositAmount: deposit === 'held' ? 1000 : null, help: i === 2 ? 'password' : '', createdAt: now - (3 + i) * 864e5, termsAt: now - (3 + i) * 864e5 })),
     plates: [P(13, '77777', 'H', 'garage', null, ago(1)), P(12, '90999', 'H', 'garage', 24000, ago(3)), P(11, '22422', 'H', 'fog', 18000, ago(6)), P(10, '33733', 'M', 'night', 21000, ago(9)), P(9, '80888', 'H', 'sunset', 23000, { showPrice: false, ...ago(12) }),
       P(8, '11118', 'H', 'studio', 16500, ago(17)), P(7, '22292', 'A', 'day', 15000, ago(20)), P(6, '99993', 'H', 'fog', 17500, ago(26, 4)), P(5, '70777', 'H', 'garage', 22000, ago(31)),
       P(4, '50555', 'H', 'sunset', 19000, ago(38, 15)), P(2, '88088', 'M', 'night', 27500, ago(110, 74)), P(1, '10001', 'A', 'day', 32000, ago(150, 101)), P(3, '60666', 'H', 'studio', 20000, { visible: false, ...ago(40) })],
@@ -48,19 +51,25 @@
     const a = db.auction, top = a && topOf(a);
     if (!a) return;
     if (a.endsAt <= Date.now()) {
-      Object.assign(a, { status: 'ended', finalPrice: top?.amount ?? null, winnerId: top ? (top.who === 'me' ? 1 : 100 + top.who) : null });
+      Object.assign(a, { status: 'ended', payBy: top ? a.endsAt + db.config.auction.payDays * 864e5 : null, finalPrice: top?.amount ?? null, winnerId: top ? (top.who === 'me' ? 1 : 100 + top.who) : null });
       db.past.unshift(a); db.auction = null;
-      if (top?.who === 'me') step('admin', { type: 'won', amount: top.amount }, a.plateId);
+      if (top?.who === 'me') step('admin', { type: 'won', amount: top.amount, payBy: a.payBy }, a.plateId);
     } else if (top?.who === 'me' && Date.now() - top.at > 9000 && a.bids.filter((x) => x.who === 'me').length < 3) { bid(a, 2, top.amount + a.step); step('admin', { type: 'outbid' }, a.plateId); }
   }
+  const standing = (m) => (!m ? 'guest' : m.status === 'refused' ? 'refused' : m.status === 'pending' ? (m.hasId && m.hasDeposit ? 'pending' : 'papers') : m.deposit !== 'held' ? 'deposit' : 'approved');
+  const mine = () => (db.signedIn && db.member ? { ...db.member, standing: standing(db.member), wins: db.past.filter((a) => a.winnerId === 1 && a.status === 'ended').map((a) => { const p = db.plates.find((x) => x.id === a.plateId); return { plateId: a.plateId, price: a.finalPrice, payBy: a.payBy, number: p?.number, code: p?.code, sold: !!p?.sold, lapsed: !!a.lapsed }; }) } : null);
+  const person = (id) => (id === 1 ? db.member : db.people.find((m) => m.id === id)) ?? no('That member was not found.');
+  const people = () => [db.member, ...db.people].filter(Boolean).map((m) => ({ ...m, standing: standing(m), wins: [], bidding: !!db.auction?.bids.some((b) => b.who === (m.id === 1 ? 'me' : m.id - 100)), owes: db.past.filter((a) => a.winnerId === m.id && a.status === 'ended' && !a.lapsed).length })).sort((a, b) => (b.standing === 'pending' || !!b.help) - (a.standing === 'pending' || !!a.help));
+  const DETAILS = ['firstName', 'lastName', 'address', 'city', 'mobile', 'phone'];
+  const named = (m) => Object.assign(db, { name: `${m.firstName} ${m.lastName}`, phone: m.mobile, city: m.city });
   const seenAuction = () => {
-    const a = db.auction ?? db.past.find((x) => x.status === 'ended'), top = a && topOf(a);
+    const a = db.auction ?? db.past.find((x) => x.status === 'ended' && x.endsAt > Date.now() - 7 * 864e5), top = a && topOf(a);
     if (!a) return {};
     const order = [...new Set(a.bids.map((b) => b.who))];
-    return { ...a, now: Date.now(), live: a.status === 'live', top: top?.amount ?? null, next: top ? top.amount + a.step : a.startPrice, bidCount: a.bids.length, bids: a.bids.slice(-8).reverse().map((b) => ({ ...b, who: order.indexOf(b.who) + 1, mine: b.who === 'me' })) };
+    return { ...a, me: db.signedIn ? (a.out ? 'out' : standing(db.member)) : 'guest', winner: a.status === 'ended' && top ? order.indexOf(top.who) + 1 : null, now: Date.now(), live: a.status === 'live', top: top?.amount ?? null, next: top ? top.amount + a.step : a.startPrice, bidCount: a.bids.length, bids: a.bids.slice(-8).reverse().map((b) => ({ ...b, who: order.indexOf(b.who) + 1, mine: b.who === 'me' })) };
   };
   const NAMES = ['Lina', 'Omar', 'Sami'];
-  const deskAuction = (a) => ({ ...a, now: Date.now(), top: topOf(a)?.amount ?? null, bidders: [...(a.me ? [{ id: 1, status: a.me, name: db.name, phone: db.phone, city: db.city, best: a.bids.findLast((b) => b.who === 'me')?.amount ?? null }] : []),
+  const deskAuction = (a) => ({ ...a, now: Date.now(), top: topOf(a)?.amount ?? null, bidders: [...(a.bids.some((b) => b.who === 'me') || a.out ? [{ id: 1, status: a.out ? 'refused' : 'approved', name: db.name, phone: db.phone, city: db.city, best: a.bids.findLast((b) => b.who === 'me')?.amount ?? null }] : []),
     ...[...new Set(a.bids.map((b) => b.who))].filter((w) => w !== 'me').map((w) => ({ id: 100 + w, status: 'approved', name: NAMES[w - 1], phone: '0590000000', city: 'Ramallah', best: a.bids.findLast((b) => b.who === w).amount }))].sort((x, y) => (y.best ?? 0) - (x.best ?? 0)) });
   const settings = () => ({ ...db.config, aiReady: false, aiNote: 'AI pictures are off in this preview. In the real portal, you add an OpenAI key in Settings to switch them on.' });
   function check(b, old) {
@@ -80,8 +89,7 @@
     tick();
     switch (key) {
       case 'GET /api/auction': return seenAuction();
-      case 'POST /api/auction/:id/join': db.auction.me ??= 'pending'; step('buyer', { type: 'join' }, db.auction.plateId); return seenAuction();
-      case 'POST /api/auction/:id/bid': if (!db.auction) no('This auction has ended.'); if (b.amount < seenAuction().next) no('Someone just bid. Check the new lowest bid and try again.'); bid(db.auction, 'me', b.amount); return seenAuction();
+      case 'POST /api/auction/:id/bid': if (!db.auction) no('This auction has ended.'); if (seenAuction().me !== 'approved') no('Only approved members with a security deposit can bid.'); if (b.amount < seenAuction().next) no('Someone just bid. Check the new lowest bid and try again.'); bid(db.auction, 'me', b.amount); return seenAuction();
       case 'POST /api/offers': free(b.plateId); db.offers.forEach((o) => { if (o.plateId === b.plateId && o.status === 'open') o.status = 'replaced'; }); offer('buyer', b.plateId, b.amount); return {};
       case 'POST /api/offers/:id': return answerOffer('buyer', id, b);
       case 'POST /api/admin/offers/:id': return answerOffer('admin', id, b);
@@ -95,9 +103,38 @@
       case 'GET /api/admin/wants': return db.wants.map((w) => ({ at: now, ...w, buyerId: 1, name: w.who ?? db.name, city: w.city ?? db.city, matches: db.plates.filter((p) => wantFits(w, p)).map((p) => p.id) }));
       case 'POST /api/admin/wants/:id/tell': { const w = db.wants.find((x) => x.id === id); w.toldPlate = b.plateId; if (!w.who) step('admin', { type: 'match' }, b.plateId); return {}; }
       case 'GET /api/admin/auctions': return [db.auction, ...db.past].filter(Boolean).map(deskAuction);
-      case 'POST /api/admin/auctions': if (db.auction) no('An auction is already running.'); if (!b.startPrice || !b.step) no('Enter an amount in whole numbers.'); if (!(b.endsAt > Date.now() + 3e5)) no('Pick an end time between 5 minutes and 60 days from now.'); free(b.plateId); db.auction = { id: db.next++, ...b, status: 'live', me: null, bids: [] }; return {};
-      case 'POST /api/admin/auctions/:id/cancel': { const a = db.auction?.id === id ? db.auction : db.past.find((x) => x.id === id); a.status = 'cancelled'; if (a === db.auction) { db.past.unshift(a); db.auction = null; } if (a.me) step('admin', { type: 'stopped' }, a.plateId); return {}; }
-      case 'POST /api/admin/auctions/:id/bidder': { const a = db.auction; if (b.buyerId === 1) { a.me = b.status; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
+      case 'POST /api/admin/auctions': if (db.auction) no('An auction is already running.'); if (!b.startPrice || !b.step) no('Enter an amount in whole numbers.'); if (!(b.endsAt > Date.now() + 3e5)) no('Pick an end time between 5 minutes and 60 days from now.'); free(b.plateId); db.auction = { id: db.next++, ...b, status: 'live', bids: [] }; return {};
+      case 'POST /api/admin/auctions/:id/cancel': { const a = db.auction?.id === id ? db.auction : db.past.find((x) => x.id === id); a.status = 'cancelled'; if (a === db.auction) { db.past.unshift(a); db.auction = null; } if (a.bids.some((x) => x.who === 'me')) step('admin', { type: 'stopped' }, a.plateId); return {}; }
+      case 'POST /api/admin/auctions/:id/bidder': { const a = db.auction; if (b.buyerId === 1) { a.out = b.status !== 'approved'; step('admin', { type: b.status === 'approved' ? 'approved' : 'declined' }, a.plateId); } if (b.status === 'refused') a.bids = a.bids.filter((x) => x.who !== (b.buyerId === 1 ? 'me' : b.buyerId - 100)); return {}; }
+      case 'GET /api/member': return { member: mine() };
+      case 'POST /api/member/register': {
+        for (const k of DETAILS.slice(0, 5)) if (!b[k]?.trim()) no('Something went wrong. Try again.');
+        db.member = { id: 1, buyerId: 1, username: b.username, email: b.email, status: 'pending', deposit: 'none', depositAmount: null, reason: '', help: '', hasId: false, hasDeposit: false, createdAt: Date.now(), termsAt: Date.now(), ...Object.fromEntries(DETAILS.map((k) => [k, b[k]])) };
+        db.signedIn = true; named(b); return { member: mine() };
+      }
+      // Nothing typed or chosen as a password or document is kept in the preview.
+      case 'POST /api/member/login': if (!db.member || ![db.member.username, db.member.email].some((x) => x.toLowerCase() === b.login.trim().toLowerCase())) no('Wrong username or password.'); db.signedIn = true; return { member: mine() };
+      case 'POST /api/member/logout': db.signedIn = false; return {};
+      case 'PUT /api/member': Object.assign(db.member, b, { status: 'pending', reason: '' }); named(b); return { member: mine() };
+      case 'POST /api/member/terms': case 'POST /api/member/password': return { member: mine() };
+      case 'POST /api/member/files/id': db.member.hasId = true; db.member.status = 'pending'; return { member: mine() };
+      case 'POST /api/member/files/deposit': db.member.hasDeposit = true; db.member.status = 'pending'; return { member: mine() };
+      case 'POST /api/member/deposit-back': db.member.deposit = 'asked'; return { member: mine() };
+      case 'POST /api/member/forgot': if (db.member && [db.member.username, db.member.email].some((x) => x.toLowerCase() === b.who.trim().toLowerCase())) db.member.help = b.what; return { byMail: false };
+      case 'POST /api/member/reset': return { username: db.member?.username ?? '' };
+      case 'GET /api/admin/members': return people();
+      case 'GET /api/admin/members/waiting': return { n: people().filter((m) => m.standing === 'pending' || m.deposit === 'asked' || m.help).length };
+      case 'POST /api/admin/members/:id/decide': { const m = person(id); Object.assign(m, b.approve ? { status: 'approved', reason: '', deposit: 'held', depositAmount: db.config.auction.depositAmount } : { status: 'refused', reason: b.reason }); if (id === 1) step('admin', { type: b.approve ? 'memberApproved' : 'memberRefused', reason: b.reason }); return {}; }
+      case 'POST /api/admin/members/:id/deposit': {
+        const m = person(id); m.deposit = b.to;
+        if (b.to === 'returned') { if (db.auction) db.auction.bids = db.auction.bids.filter((x) => x.who !== (id === 1 ? 'me' : id - 100)); db.past.forEach((a) => { if (a.winnerId === id && a.status === 'ended') a.lapsed = true; }); }
+        if (id === 1) step('admin', { type: b.to === 'returned' ? 'depositReturned' : 'depositHeld' }); return {};
+      }
+      case 'POST /api/admin/members/:id/reset': person(id).help = ''; return { token: 'preview', byMail: false, username: person(id).username, mobile: person(id).mobile };
+      case 'POST /api/admin/members/:id/helped': person(id).help = ''; return {};
+      case 'DELETE /api/admin/members/:id': if (id === 1) { db.member = null; db.signedIn = false; } else db.people = db.people.filter((m) => m.id !== id); return {};
+      case 'GET /api/admin/auction-settings': return db.config.auction;
+      case 'PUT /api/admin/auction-settings': Object.assign(db.config.auction, b); return db.config.auction;
       case 'GET /api/config': return db.config;
       case 'GET /api/me': return { admin: db.admin };
       case 'POST /api/login': if (b.username.trim().toLowerCase() !== 'admin' || b.password !== 'admin') no('Wrong username or password.'); db.admin = true; return {};
@@ -118,7 +155,7 @@
       case 'POST /api/admin/chats/:id/seen': db.seen.admin = lastId(); return {};
       case 'DELETE /api/admin/chats/:id': db.messages = []; db.name = null; db.phone = db.city = db.kind = ''; return {};
       case 'GET /api/admin/settings': return settings();
-      case 'PUT /api/admin/settings': db.config = { ...b, openaiKey: undefined, shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
+      case 'PUT /api/admin/settings': db.config = { ...b, auction: db.config.auction, openaiKey: undefined, shopName: b.shopName.trim() || no('Shop name is required.'), currency: /^[a-z]{3}$/i.test(b.currency) ? b.currency.toUpperCase() : no('Use a 3-letter currency code, such as ILS or USD.') }; return settings();
       default: return no('That isn’t part of the preview.');
     }
   }
@@ -126,6 +163,6 @@
 
   const bar = document.createElement('nav');
   bar.id = 'demo';
-  bar.innerHTML = '<div class="in"><span>Preview معاينة. Made-up prices. Admin sign-in: admin / admin</span><a href="#plates">Buyer مشتري</a><a href="#admin">Admin إدارة</a></div>';
+  bar.innerHTML = '<div class="in"><span>Preview معاينة. Made-up prices and people. Don’t enter real details. Admin sign-in: admin / admin</span><a href="#plates">Buyer مشتري</a><a href="#admin">Admin إدارة</a></div>';
   document.body.prepend(bar);
 })();

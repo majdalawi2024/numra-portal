@@ -3,31 +3,32 @@ const AI_LOOKS = { garage: 'Underground garage', fog: 'Foggy road', city: 'City 
 const desk = { plates: [], chats: [], settings: {}, chatId: null, last: null };
 
 function renderLogin() {
-  $('#main').innerHTML = `<section class="login"><form class="sheet" id="login"><h1>${t('Admin sign in')}</h1>
+  gate('garage', 'ADMIN', `<form id="login"><h1>${t('Your garage is waiting')}</h1><p>${t('Sign in to run the shop.')}</p>
     <label>${t('Username')}<input id="user" dir="ltr" autocomplete="username" autocapitalize="none" required></label>
-    <label>${t('Password')}<input type="password" id="pw" autocomplete="current-password" required></label><button class="btn">${t('Sign in')}</button></form></section>`;
-  $('#login').onsubmit = (e) => {
+    ${passwordField('pw', 'Password', 'current-password')}<button class="btn">${t('Sign in')}</button></form>`);
+  liveGate('garage', $('#user'));
+  $('#login').onsubmit = async (e) => {
     e.preventDefault();
-    busy($('#login .btn'), async () => {
-      await api('POST', '/api/login', { username: $('#user').value, password: $('#pw').value });
-      state.admin = true;
-      route();
-    });
+    if (!await tryGate($('#login .btn'), () => api('POST', '/api/login', { username: $('#user').value, password: $('#pw').value }))) return;
+    state.admin = true;
+    await driveIn();
+    route();
   };
-  $('#user').focus();
+  if (matchMedia('(min-width: 760px)').matches) $('#user').focus();
 }
 
 const adminShell = (tab, body) => {
   const unread = desk.chats.reduce((n, c) => n + c.unread, 0);
   $('#main').innerHTML = `<section class="desk"><div class="in"><nav class="tabs" aria-label="Admin">
-    ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-wants', 'Requests'], ['admin-auction', 'Auction'], ['admin-settings', 'Settings']].map(([h, n]) =>
-      `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t(n)}${h === 'admin-chats' ? `<b id="unread" ${unread ? '' : 'hidden'}>${unread}</b>` : ''}</a>`).join('')}
+    ${[['admin', 'Dashboard'], ['admin-plates', 'Plates'], ['admin-chats', 'Chats'], ['admin-wants', 'Requests'], ['admin-auction', 'Auction'], ['admin-members', 'Members'], ['admin-settings', 'Settings']].map(([h, n]) =>
+      `<a href="#${h}" ${h === tab ? 'aria-current="page"' : ''}>${t(n)}${h === 'admin-chats' ? `<b id="unread" ${unread ? '' : 'hidden'}>${unread}</b>` : h === 'admin-members' ? `<b id="waiting" ${desk.waiting ? '' : 'hidden'}>${desk.waiting ?? 0}</b>` : ''}</a>`).join('')}
     <button class="btn quiet" id="out">${t('Sign out')}</button></nav>${desk.settings.starterLogin ? `<p class="warn">${t('You are still using the starter password. Change it before the portal goes online.')} <a href="#admin-settings">${t('Change it')}</a></p>` : ''}${body}</div></section>`;
   $('#out').onclick = () => busy($('#out'), async () => { await api('POST', '/api/logout', {}); state.admin = false; location.hash = 'plates'; });
 };
 
 async function refreshChats() {
-  desk.chats = await api('GET', '/api/admin/chats');
+  [desk.chats, { n: desk.waiting }] = await Promise.all([api('GET', '/api/admin/chats'), api('GET', '/api/admin/members/waiting').catch(() => ({ n: 0 }))]);
+  if ($('#waiting')) { $('#waiting').hidden = !desk.waiting; $('#waiting').textContent = desk.waiting; }
   const n = desk.chats.reduce((s, c) => s + c.unread, 0), el = $('#unread');
   if (el) { el.hidden = !n; el.textContent = n; }
 }
@@ -311,6 +312,7 @@ async function renderAdminSettings() {
       <label>${t('Current password')}<input type="password" id="p-old" autocomplete="current-password" required></label>
       <label>${t('New password, 10 characters or more')}<input type="password" id="p-new" autocomplete="new-password" minlength="10" required></label>
       <div class="row"><button class="btn">${t('Save sign-in details')}</button></div></form>`}</div>`);
+  renderAuctionSettings($('.sheets')).catch((e) => toast(t(e.message)));
   const save = (extra) => busy($('#shop-form .btn'), async () => {
     await api('PUT', '/api/admin/settings', { shopName: $('#s-name').value, currency: $('#s-cur').value,
       ...Object.fromEntries(['phone', 'whatsapp', 'email', 'tiktok', 'address', 'aboutEn', 'aboutAr'].map((k) => [k, $(`#s-${k}`).value])), openaiKey: $('#s-key')?.value, ...extra });

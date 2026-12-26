@@ -3,7 +3,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const api = (method, path, body) => window.NoorApi.call(method, path, body);
 
-const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], auction: null, admin: false };
+const state = { config: { shopName: 'Numra', currency: 'ILS' }, plates: [], auction: null, member: null, after: null, admin: false };
 
 function money(n) {
   try {
@@ -38,7 +38,7 @@ async function busy(button, action, label) {
   if (button) { button.disabled = true; if (label) button.textContent = label; }
   try { return await action(); } catch (e) {
     toast(t(e.message));
-    if (e.status === 401 && state.admin) { state.admin = false; route(); }
+    if (e.status === 401 && state.admin && location.hash.startsWith('#admin')) { state.admin = false; route(); }
   } finally {
     if (button) { button.disabled = false; if (label) button.textContent = old; }
   }

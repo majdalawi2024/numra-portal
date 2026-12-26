@@ -16,7 +16,13 @@ function eventText(e) {
     case 'approved': return t('You’re approved. You can bid in the auction now.');
     case 'declined': return t('Sorry, you can’t bid in this auction.');
     case 'outbid': return t('Someone bid more than you. Bid again before time runs out.');
-    case 'won': return t('Congratulations! You won the auction with {a}. We’ll agree on payment and handover here.', { a });
+    case 'won': return e.payBy ? t('Congratulations! You won the auction with {a}. Pay in full and collect the plate by {d}. Your security deposit stays in your account and is not part of the price.', { a, d: day(e.payBy) }) : t('Congratulations! You won the auction with {a}. We’ll agree on payment and handover here.', { a });
+    case 'over': return t('The auction has ended. Bidder {n} won with {a}.', { n: e.who, a });
+    case 'lapsed': return t('The time to pay is over. You lost the plate and your security deposit.');
+    case 'memberApproved': return t('Your account is approved. You can bid in the auction now.');
+    case 'memberRefused': return [t('Your account wasn’t approved.'), e.reason, t('Open your account to correct it.')].filter(Boolean).join(' ');
+    case 'depositReturned': return t('Your security deposit was given back. To bid again, pay it and add the new proof.');
+    case 'depositHeld': return t('Your security deposit is in your account.');
     case 'stopped': return t('The auction was stopped.');
     default: return '';
   }
@@ -24,7 +30,6 @@ function eventText(e) {
 const OFFER_STATES = { accepted: 'Accepted', refused: 'Refused', countered: 'Answered with another offer', replaced: 'Replaced', cancelled: 'Cancelled', closed: 'Closed' };
 
 function eventActions(e, me) {
-  if (e.type === 'join' && me === 'admin') return `<a class="btn quiet" href="#admin-auction">${t('Approve or refuse')}</a>`;
   if (e.type !== 'offer') return '';
   const b = (act, name, cls) => `<button class="btn ${cls}" data-offer="${e.offerId}" data-act="${act}" data-amount="${e.amount}">${t(name)}</button>`;
   if (e.status === 'open') return e.by === me ? `<small>${t('Waiting for an answer')}</small>` : b('accept', 'Accept', '') + b('counter', 'Suggest a price', 'quiet') + b('refuse', 'Refuse', 'quiet');
@@ -126,8 +131,10 @@ setInterval(() => $$('.clock').forEach((c) => {
 }), 1000);
 
 const bidLine = (a) => `<p class="bid"><span>${t(a.top == null ? 'Starting price' : a.live ? 'Highest bid' : 'Winning bid')}</span><strong>${esc(money(a.top ?? a.startPrice))}</strong></p>`;
+const winnerLine = (a, p) => t(a.bids[0]?.mine ? 'You won {p} in the auction.' : 'Bidder {n} won {p} in the auction.', { n: a.winner, p: plateLabel(p) });
 function spotlight() {
-  const a = state.auction, p = a?.live && state.plates.find((x) => x.id === a.plateId);
+  const a = state.auction, p = a && state.plates.find((x) => x.id === a.plateId);
+  if (p && !a.live) return a.winner ? `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts"><h2>${t('We have a winner!')}</h2><p class="lead">${esc(winnerLine(a, p))}</p>${bidLine(a)}</div></div>` : '';
   return p ? `<div class="in"><a class="frame" href="#plate-${p.id}">${platePicture(p)}</a><div class="facts"><h2>${t('Auction of the week')}</h2>${clockBox(a)}${bidLine(a)}<a class="btn" href="#plate-${p.id}">${t('See the auction')}</a></div></div>` : '';
 }
 
@@ -135,15 +142,17 @@ function lot(a) {
   const leading = a.bids[0]?.mine;
   const p = state.plates.find((x) => x.id === a.plateId);
   let act;
-  if (!a.live) act = `<p class="note">${t(a.top == null ? 'The auction ended without a bid.' : leading ? 'You won! Open your chat to agree on payment and handover.' : 'The auction has ended.')}</p>`;
+  // Sends a member to the account page to finish what is missing.
+  const go = (words, name) => `<p class="note">${t(words)}</p><a class="btn dark" href="#member" data-after="plate-${p.id}">${t(name)}</a>`;
+  if (!a.live) act = `<p class="note">${t(a.top == null ? 'The auction ended without a bid.' : leading ? 'You won! Your account shows how long you have to pay and collect it.' : 'The auction has ended.')}</p>${a.winner ? `<p class="note good">${esc(winnerLine(a, p))}</p>` : ''}${leading ? `<a class="btn dark" href="#member">${t('My account')}</a>` : ''}`;
   else if (a.me === 'approved') act = leading ? `<p class="note good">${t('You have the highest bid.')}</p>`
     : `<div class="row"><button class="btn dark" data-bid="${a.next}">${esc(t('Bid {a}', { a: money(a.next) }))}</button><button class="btn quiet" data-bid="">${t('Bid more')}</button></div>`;
-  else if (a.me === 'pending') act = `<p class="note">${t('Waiting for the shop to approve you. We’ll tell you in the chat.')}</p>`;
-  else if (a.me === 'refused') act = `<p class="note">${t('Sorry, you can’t bid in this auction.')}</p>`;
-  else act = `<button class="btn dark" id="join">${t('Join the auction')}</button>`;
+  else if (a.me === 'out') act = `<p class="note">${t('Sorry, you can’t bid in this auction.')}</p>`;
+  else if (STANDINGS[a.me]) act = go(STANDINGS[a.me][0], 'Open my account');
+  else act = `<p class="note">${t('Only approved members can bid. Registering takes a few minutes.')}</p><div class="row"><a class="btn dark" href="#join" data-after="plate-${p.id}">${t('Become a member')}</a><a class="btn quiet" href="#member" data-after="plate-${p.id}">${t('Sign in')}</a></div>`;
   return `${a.live ? clockBox(a) : ''}${bidLine(a)}${act}
     ${a.bids.length ? `<ol class="bids">${a.bids.map((b) => `<li class="${b.mine ? 'mine' : ''}"><span>${b.mine ? t('You') : t('Bidder {n}', { n: b.who })}</span><b>${esc(money(b.amount))}</b><time>${esc(when(b.at))}</time></li>`).join('')}</ol>` : ''}
-    ${a.live ? `<ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${t('The shop approves every bidder. Any deposit is agreed in the chat.')}</li><li>${t('A bid in the last 2 minutes adds 2 minutes.')}</li></ul>` : ''}
+    ${a.live ? `<ul class="rules">${a.terms ? `<li dir="auto">${esc(a.terms)}</li>` : ''}<li>${esc(t('Each bid must be at least {a} higher.', { a: money(a.step) }))}</li><li>${esc(t('The winner has {d} days to pay and collect the plate.', { d: rulesNow().payDays }))}</li>${rulesNow().extendMinutes ? `<li>${t('A bid in the last {n} minutes adds {n} minutes.', { n: rulesNow().extendMinutes })}</li>` : ''}<li><a href="#terms">${t('Read the auction terms')}</a></li></ul>` : ''}
     <div class="row"><button class="btn quiet" data-chat="${p.id}">${t('Ask a question')}</button><button class="btn quiet" data-share="${p.id}">${t('Share')}</button></div>`;
 }
 
@@ -155,14 +164,9 @@ function paintLot() {
   if (key === lotKey && box.innerHTML) return;
   lotKey = key;
   box.innerHTML = lot(a);
-  if ($('#join')) $('#join').onclick = () => identify(() => busy($('#join'), async () => {
-    state.auction = await api('POST', `/api/auction/${a.id}/join`, {});
-    paintLot();
-    loadChat().catch(() => {});
-  }));
   $$('[data-bid]', box).forEach((b) => { b.onclick = async () => {
     const amount = +b.dataset.bid || await askAmount(t('Your bid'), { value: a.next, hint: t('The lowest bid now is {a}.', { a: money(a.next) }), button: 'Continue' });
-    if (!amount || !await ask(t('Bid {a}?', { a: money(amount) }), t('Place bid'), false)) return;
+    if (!amount || !await ask(t('Bid {a}? You can’t take a bid back.', { a: money(amount) }), t('Place bid'), false)) return;
     await busy(null, async () => { state.auction = await api('POST', `/api/auction/${a.id}/bid`, { amount }); toast(t('Your bid is in. You have the highest bid.')); });
     if (state.auction.bids[0]?.mine !== true) await loadAuction();
     paintLot();

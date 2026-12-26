@@ -25,7 +25,9 @@ In **Admin > Settings** you can change the shop name, the currency and the OpenA
 - **Share**: every plate has a button that makes a tall picture for TikTok and stories or a square one for WhatsApp. The shop's address and link are added only on the live HTTPS site.
 - **Requests**: buyers ask for digits you don't have. *Admin > Requests* shows which of your plates fit.
 - **Offers**: accept, refuse or suggest a price in the chat. An accepted offer reserves the plate until you mark it as sold or cancel the deal.
-- **Auction**: one at a time. You approve each bidder, and a bid in the last 2 minutes adds 2 minutes. The portal takes no payments, so deposits are agreed outside it.
+- **Auction**: one at a time. Only approved members with a security deposit can bid. The highest bid wins when the time is up, and the plate is on hold for 14 days. If it isn't paid by then, the deposit is marked as lost and you send the plate back to auction, back to sale, or mark it as sold.
+- **Members**: people register with their details, an ID copy and a deposit proof, and you approve or refuse them. Files are kept in `data/private` and open only for a signed-in admin. ID copies are refused while the admin password is still `admin`. The portal takes no payments; it only records deposits.
+- **Auction rules** and **Email** are in Settings: deposit amount (1,000 at first), how to pay it, days to pay, late-bid minutes, terms in both languages, and the SMTP account for sending email. Without email, members see news in their account and you pass on password links yourself.
 
 ## Put it online
 

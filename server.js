@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { openDb, getSetting, setSetting, setLogin, checkUsername, checkPassword, sha, token } from './lib/db.js';
 import { paintScene } from './lib/ai.js';
 import { addMarket } from './lib/market.js';
+import { addMembers } from './lib/members.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const DAY = 86_400_000;
@@ -51,6 +52,9 @@ function imageType(buf) {
   return null;
 }
 
+// Documents may also be PDFs.
+const fileType = (buf) => imageType(buf) ?? (buf.length > 12 && buf.toString('latin1', 0, 5) === '%PDF-' ? 'pdf' : null);
+
 async function readBody(req, max) {
   const chunks = [];
   let size = 0;
@@ -62,7 +66,7 @@ async function readBody(req, max) {
   return Buffer.concat(chunks);
 }
 
-export function createApp({ dataDir, trustProxy = false }) {
+export function createApp({ dataDir, trustProxy = false, send }) {
   const db = openDb(dataDir);
   const get = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -110,6 +114,7 @@ export function createApp({ dataDir, trustProxy = false }) {
   const config = () => ({
     shopName: getSetting(db, 'shopName'), currency: getSetting(db, 'currency'),
     ...Object.fromEntries(Object.keys(PAGE_TEXT).map((k) => [k, getSetting(db, k) ?? ''])),
+    auction: { ...members.rules(), docsOpen: members.docsOpen() },
   });
 
   function plateInput(b, old) {
@@ -183,7 +188,9 @@ export function createApp({ dataDir, trustProxy = false }) {
       want: `Looking for ${event.number}${amount && `, up to ${amount}`}`, match: 'We have a number that fits your request.',
       offer: `Offer: ${amount}`, accepted: `Offer of ${amount} accepted`, refused: `Offer of ${amount} refused`, cancelled: `The deal at ${amount} was cancelled`,
       join: 'I want to bid in the auction.', approved: 'You can bid in the auction now.', declined: 'You can’t bid in this auction.',
-      outbid: 'Someone bid more than you.', won: `You won the auction with ${amount}.`, stopped: 'The auction was stopped.',
+      outbid: 'Someone bid more than you.', won: `You won the auction with ${amount}.`, stopped: 'The auction was stopped.', over: `The auction ended at ${amount}.`,
+      lapsed: 'The time to pay is over. The plate and the security deposit are lost.', memberApproved: 'Your account is approved. You can bid in the auction now.',
+      memberRefused: `Your account was not approved. ${event.reason ?? ''}`.trim(), depositReturned: 'Your security deposit was given back.', depositHeld: 'We are holding your security deposit.',
     }[event.type];
     run('INSERT INTO messages (buyer_id, sender, body, plate_id, plate_label, event, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       buyerId, sender, body, plate?.id ?? null, plate ? label(plate) : null, JSON.stringify(event), Date.now());
@@ -195,7 +202,8 @@ export function createApp({ dataDir, trustProxy = false }) {
   const routes = [];
   const route = (method, path, handler, opts = {}) =>
     routes.push({ method, re: new RegExp(`^${path.replace(/:id/g, '(\\d+)')}$`), handler, ...opts });
-  const market = addMarket({ route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
+  const members = addMembers({ db, dataDir, route, get, all, run, tx, fail, text, limit, phoneNumber, notify, fileType, send });
+  const market = addMarket({ members, route, get, all, run, tx, fail, text, limit, plateOr404, buyerOr404, notify });
 
   route('GET', '/api/config', () => config());
   route('GET', '/api/plates', () =>
@@ -208,11 +216,12 @@ export function createApp({ dataDir, trustProxy = false }) {
   });
   const chatKind = (v) => (v == null || v === '' ? '' : ['buyer', 'seller'].includes(v) ? v : fail(400, 'Choose buyer or seller.'));
   // A buyer gives name, phone and city once, before the first message.
-  route('POST', '/api/chat/start', ({ buyer, body, ip, cookie }) => {
+  route('POST', '/api/chat/start', ({ buyer, member, body, ip, cookie }) => {
     const name = text(body.name, 'Name', 60, { required: true });
     const phone = phoneNumber(body.phone);
     const city = text(body.city, 'City', 40, { required: true });
     const kind = chatKind(body.kind);
+    if (member) return { name: buyer.name };
     if (buyer) {
       run('UPDATE buyers SET name = ?, phone = ?, city = ?, kind = coalesce(nullif(?, \'\'), kind) WHERE id = ?', name, phone, city, kind, buyer.id);
       return { name };
@@ -305,6 +314,7 @@ export function createApp({ dataDir, trustProxy = false }) {
   route('DELETE', '/api/admin/chats/:id', ({ id }) => {
     const b = buyerOr404(id);
     if (get("SELECT 1 FROM bids JOIN auctions a ON a.id = auction_id WHERE buyer_id = ? AND a.status = 'live'", b.id)) fail(409, 'This person has a bid in the auction. Delete the chat after it ends.');
+    if (members.ofBuyer(b.id)) fail(409, 'This chat belongs to a member. Delete the member first.');
     run('DELETE FROM buyers WHERE id = ?', b.id);
     return { ok: true };
   }, A);
@@ -391,13 +401,19 @@ export function createApp({ dataDir, trustProxy = false }) {
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     // On Fly.io the last X-Forwarded-For entry is the app's own address, so use Fly's header there.
     const forwarded = trustProxy && (process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : req.headers['x-forwarded-for']?.split(',').pop().trim());
+    const member = members.memberOf(cookies.member);
     const out = await match.handler({
       id: path.match(match.re)[1], body, raw, admin, cookies,
       ip: forwarded || req.socket.remoteAddress,
-      buyer: cookies.buyer ? get('SELECT * FROM buyers WHERE token = ?', sha(cookies.buyer)) : undefined,
+      member,
+      buyer: member ? get('SELECT * FROM buyers WHERE id = ?', member.buyer_id) : cookies.buyer ? get('SELECT * FROM buyers WHERE token = ?', sha(cookies.buyer)) : undefined,
       cookie: (n, v, ms) => setCookies.push(`${n}=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ms / 1000}${secure}`),
     });
     if (setCookies.length) res.setHeader('set-cookie', setCookies);
+    if (out.file) {
+      res.writeHead(200, { 'content-type': out.type, 'cache-control': 'no-store', 'content-disposition': `${out.type === 'application/pdf' ? 'attachment' : 'inline'}; filename="${out.name}"` });
+      return res.end(out.file);
+    }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(out));
   }
@@ -409,7 +425,10 @@ export function createApp({ dataDir, trustProxy = false }) {
     res.writeHead(status, { 'content-type': 'application/json', ...(status === 413 && { connection: 'close' }) });
     res.end(JSON.stringify({ error: status === 500 ? 'Something went wrong. Try again.' : e.message }));
   }));
-  server.on('close', () => db.close());
+  // Closes auctions on time even when nobody is visiting.
+  const clock = setInterval(() => { try { market.settle(); } catch (e) { console.error(e); } }, 15_000);
+  clock.unref();
+  server.on('close', () => { clearInterval(clock); db.close(); });
   return { server, db };
 }
 

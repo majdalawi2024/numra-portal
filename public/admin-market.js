@@ -46,8 +46,8 @@ async function renderAdminAuction() {
     await busy(b, async () => { await api('POST', `/api/admin/auctions/${live.id}/bidder`, { buyerId: +b.dataset.who, status: b.dataset.to }); await renderAdminAuction(); });
   });
   act('[data-stop]', async (b) => {
-    if (!await ask(t(live?.id === +b.dataset.stop ? 'Stop this auction? All bids are dropped and the plate goes back on sale.' : 'Put this plate back on sale? The winner is told that the auction was stopped.'), t(live?.id === +b.dataset.stop ? 'Stop the auction' : 'Put back on sale'))) return;
-    await busy(b, async () => { await api('POST', `/api/admin/auctions/${b.dataset.stop}/cancel`, {}); await renderAdminAuction(); });
+    if (!await ask(t(live?.id === +b.dataset.stop ? 'Stop this auction? All bids are dropped and the plate goes back on sale.' : b.dataset.again ? 'Send this plate back to the auction? You set the new price and time next.' : 'Put this plate back on sale?'), t(live?.id === +b.dataset.stop ? 'Stop the auction' : b.dataset.again ? 'Back to auction' : 'Back to sale'), live?.id === +b.dataset.stop)) return;
+    await busy(b, async () => { await api('POST', `/api/admin/auctions/${b.dataset.stop}/cancel`, {}); await renderAdminAuction(); if (b.dataset.again && $('#x-plate')) { $('#x-plate').value = b.dataset.again; $('#x-start').focus(); } });
   });
   act('[data-sell]', (b) => busy(b, async () => { const p = await api('PATCH', `/api/admin/plates/${b.dataset.sell}`, { sold: true }); toast(t('{p} is marked as sold', { p: plateLabel(p) })); await renderAdminAuction(); }));
   if ($('#new-auction')) $('#new-auction').onsubmit = (e) => {
@@ -68,8 +68,8 @@ function auctionForm() {
     <div class="pair"><label>${esc(t('Starting price in {c}', { c: state.config.currency }))}<input id="x-start" inputmode="numeric" dir="ltr" required maxlength="16" placeholder="10000"></label>
     <label>${esc(t('Smallest raise in {c}', { c: state.config.currency }))}<input id="x-step" inputmode="numeric" dir="ltr" required maxlength="16" placeholder="500"></label></div>
     <label>${t('Ends')}<input id="x-end" type="datetime-local" required value="${local}"></label>
-    <label>${t('Your rules, such as the deposit')}<textarea id="x-terms" dir="auto" rows="3" maxlength="500"></textarea></label>
-    <p class="hint">${t('You approve each bidder before they can bid. Money is agreed outside the site. A bid in the last 2 minutes adds 2 minutes.')}</p>
+    <label>${t('Extra rules for this auction')}<textarea id="x-terms" dir="auto" rows="3" maxlength="500"></textarea></label>
+    <p class="hint">${t('Only members you approved can bid. The winner is picked automatically when the time is up.')} <a href="#admin-settings">${t('Auction rules')}</a></p>
     <div class="row"><button class="btn dark">${t('Start the auction')}</button></div></form>`;
 }
 
@@ -81,16 +81,18 @@ function liveAuctionBox(a) {
       <div class="row"><button class="btn quiet" data-share="${p.id}">${t('Share')}</button><button class="btn danger" data-stop="${a.id}">${t('Stop the auction')}</button></div></div></section>
     <h2 class="past">${t('Bidders')}</h2>${a.bidders.length ? `<ul class="wanted">${a.bidders.map((b) => `<li><h2>${b.best ? esc(money(b.best)) : '–'}</h2>
       <div><p><bdi>${esc(b.name)}</bdi>, <bdi>${esc(cityName(b.city))}</bdi></p><p class="hint"><a href="tel:${esc(b.phone)}" dir="ltr">${esc(b.phone)}</a></p></div>
-      <div><span class="state ${b.status === 'approved' ? 'live' : b.status === 'refused' ? 'sold-out' : ''}">${t({ pending: 'Waiting for you', approved: 'Can bid', refused: 'Refused' }[b.status])}</span></div>
-      <div class="row">${b.status !== 'approved' ? button(b, 'approved', 'Approve', 'dark') : ''}${b.status !== 'refused' ? button(b, 'refused', b.status === 'approved' ? 'Take out' : 'Refuse', 'quiet') : ''}<button class="btn quiet" data-open="${b.id}">${t('Open chat')}</button></div></li>`).join('')}</ul>`
-    : `<p class="hint">${t('Nobody has asked to bid yet. Share the plate to bring people in.')}</p>`}`;
+      <div><span class="state ${b.status === 'approved' ? 'live' : b.status === 'refused' ? 'sold-out' : ''}">${t({ approved: 'Can bid', refused: 'Taken out' }[b.status])}</span></div>
+      <div class="row">${b.status !== 'approved' ? button(b, 'approved', 'Let back in', 'dark') : ''}${b.status !== 'refused' ? button(b, 'refused', 'Take out', 'quiet') : ''}<button class="btn quiet" data-open="${b.id}">${t('Open chat')}</button></div></li>`).join('')}</ul>`
+    : `<p class="hint">${t('No bids yet. Share the plate to bring people in.')}</p>`}`;
 }
 
+// A won plate is on hold until it is paid or the time is up. Only then can it go back.
 function pastRow(a) {
-  const p = deskPlate(a.plateId), won = a.status === 'ended' && a.finalPrice != null, who = a.bidders.find((b) => b.id === a.winnerId);
-  return `<li><h2><bdi>${esc(p ? plateLabel(p) : '–')}</bdi></h2><div><p>${esc(won ? money(a.finalPrice) : t(a.status === 'cancelled' ? 'Stopped' : 'No bids'))}</p><p class="hint">${esc(when(a.endsAt))}</p></div>
+  const p = deskPlate(a.plateId), won = a.status === 'ended' && a.finalPrice != null, who = a.bidders.find((b) => b.id === a.winnerId), open = won && p && !p.sold;
+  const busyNow = desk.auctions.some((x) => x.status === 'live');
+  return `<li><h2><bdi>${esc(p ? plateLabel(p) : '–')}</bdi></h2><div><p>${esc(won ? money(a.finalPrice) : t(a.status === 'cancelled' ? 'Stopped' : 'No bids'))}</p><p class="hint">${esc(when(a.endsAt))}</p>${open ? `<p class="state ${a.lapsed ? 'sold-out' : 'live'}">${esc(a.lapsed ? t('Not paid. You decide what’s next.') : t('On hold until {d}', { d: day(a.payBy) }))}</p>` : ''}</div>
     <div>${won && who ? `<p>${t('Winner:')} <bdi>${esc(who.name)}</bdi></p><p class="hint"><a href="tel:${esc(who.phone)}" dir="ltr">${esc(who.phone)}</a></p>` : ''}</div>
-    <div class="row">${won && p && !p.sold ? `<button class="btn dark" data-sell="${p.id}">${t('Mark as sold')}</button><button class="btn quiet" data-stop="${a.id}">${t('Put back on sale')}</button>` : ''}${won && who ? `<button class="btn quiet" data-open="${who.id}">${t('Open chat')}</button>` : ''}</div></li>`;
+    <div class="row">${open ? `<button class="btn dark" data-sell="${p.id}">${t(a.lapsed ? 'Mark as sold' : 'Paid: mark as sold')}</button>${a.lapsed ? `${busyNow ? '' : `<button class="btn quiet" data-stop="${a.id}" data-again="${p.id}">${t('Back to auction')}</button>`}<button class="btn quiet" data-stop="${a.id}">${t('Back to sale')}</button>` : ''}` : ''}${won && who ? `<button class="btn quiet" data-open="${who.id}">${t('Open chat')}</button>` : ''}</div></li>`;
 }
 
 // Keeps a running auction up to date without disturbing an open dialog.
