@@ -92,14 +92,23 @@ const AR = {
   'Use only letters, digits, spaces and dashes on the plate.': 'استخدم حروفًا وأرقامًا ومسافات وشرطات فقط.', 'Add a picture first.': 'أضف صورة أولًا.', 'Generate the AI picture first.': 'ولّد الصورة أولًا.',
   'Use a 3-letter currency code, such as ILS or USD.': 'استخدم رمز عملة من 3 حروف مثل ILS أو USD.', 'That file is too big.': 'الملف كبير جدًا.',
   'That file isn’t a picture we can read. Use JPG, PNG or WebP.': 'لا يمكن قراءة هذه الصورة. استخدم JPG أو PNG أو WebP.',
-  // Cities
-  Jenin: 'جنين', Tulkarm: 'طولكرم', Tubas: 'طوباس', Nablus: 'نابلس', Qalqilya: 'قلقيلية', Salfit: 'سلفيت', Jericho: 'أريحا', Ramallah: 'رام الله', Jerusalem: 'القدس', Bethlehem: 'بيت لحم', Hebron: 'الخليل', Dura: 'دورا', Yatta: 'يطا',
+  'Choose your city': 'اختر مدينتك', 'West Bank': 'الضفة الغربية', 'Gaza Strip': 'قطاع غزة', 'Another town or village': 'بلدة أو قرية أخرى', 'Name of your town or village': 'اسم بلدتك أو قريتك',
 };
+
+// Cities a buyer can pick before a chat. The English name is what gets saved.
+const PLACES = {
+  'West Bank': { 'Abu Dis': 'أبو ديس', 'Al-Bireh': 'البيرة', 'Al-Eizariya': 'العيزرية', 'Al-Yamun': 'اليامون', 'Ar-Ram': 'الرام', 'As-Samu': 'السموع', 'Adh-Dhahiriya': 'الظاهرية', 'Bani Naim': 'بني نعيم', 'Beit Jala': 'بيت جالا', 'Beit Sahour': 'بيت ساحور', 'Beit Ummar': 'بيت أمر', Beitunia: 'بيتونيا', Bethlehem: 'بيت لحم', Dura: 'دورا', Halhul: 'حلحول', Hebron: 'الخليل', Idhna: 'إذنا', Jenin: 'جنين', Jericho: 'أريحا', Jerusalem: 'القدس', Nablus: 'نابلس', Qabatiya: 'قباطية', Qalqilya: 'قلقيلية', Ramallah: 'رام الله', Sair: 'سعير', Salfit: 'سلفيت', Surif: 'صوريف', Tarqumiya: 'ترقوميا', Tubas: 'طوباس', Tulkarm: 'طولكرم', Yabad: 'يعبد', Yatta: 'يطا' },
+  'Gaza Strip': { 'Abasan al-Kabira': 'عبسان الكبيرة', 'Al-Bureij': 'البريج', 'Al-Maghazi': 'المغازي', 'Al-Qarara': 'القرارة', 'Az-Zawayda': 'الزوايدة', 'Bani Suheila': 'بني سهيلا', 'Beit Hanoun': 'بيت حانون', 'Beit Lahia': 'بيت لاهيا', 'Deir al-Balah': 'دير البلح', 'Gaza City': 'غزة', Jabalia: 'جباليا', 'Khan Yunis': 'خان يونس', Nuseirat: 'النصيرات', Rafah: 'رفح' },
+};
+Object.assign(AR, ...Object.values(PLACES));
 
 let lang = /^ar\b/i.test(navigator.language) ? 'ar' : 'en';
 try { lang = localStorage.getItem('noor-lang') || lang; } catch { /* storage is off */ }
 
 const t = (en, vars = {}) => ((lang === 'ar' && AR[en]) || en).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+const inPlaces = (city) => Object.values(PLACES).some((region) => Object.hasOwn(region, city));
+// Towns people typed themselves stay as they wrote them.
+const cityName = (city) => (inPlaces(city) ? t(city) : city);
 const locale = () => (lang === 'ar' ? 'ar-PS-u-nu-latn' : 'en');
 
 function setLang(next) {

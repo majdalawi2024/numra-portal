@@ -169,10 +169,13 @@ function paintChat() {
   }
 }
 
+const cityOptions = () => Object.entries(PLACES).map(([region, cities]) => `<optgroup label="${t(region)}">${Object.keys(cities)
+  .sort((a, b) => t(a).localeCompare(t(b), lang)).map((c) => `<option value="${esc(c)}">${esc(t(c))}</option>`).join('')}</optgroup>`).join('');
+
 function renderChat() {
   const p = chat.about && state.plates.find((x) => x.id === chat.about);
   const draft = $('#body')?.value ?? '';
-  const typed = ['c-name', 'c-phone', 'c-city'].map((id) => $(`#${id}`)?.value ?? '');
+  const typed = ['c-name', 'c-phone', 'c-city', 'c-town'].map((id) => $(`#${id}`)?.value ?? '');
   chat.last = null;
   const tag = p ? `<p class="about">${esc(t('About {p}', { p: plateLabel(p) }))}<button type="button" id="unabout" aria-label="${t('Remove plate')}">×</button></p>` : '';
   $('#chat').innerHTML = chat.open ? `
@@ -187,8 +190,8 @@ function renderChat() {
       </form>` : `<form id="who"><h3>${t('First, tell us who you are')}</h3>${tag}
         <label>${t('Name')}<input id="c-name" maxlength="60" required autocomplete="name"></label>
         <label>${t('Phone number')}<input id="c-phone" type="tel" dir="ltr" maxlength="30" required autocomplete="tel" placeholder="059 000 0000"></label>
-        <label>${t('City')}<input id="c-city" maxlength="40" required list="cities" autocomplete="address-level2"></label>
-        <datalist id="cities">${Object.values(CITIES).map((c) => `<option value="${t(c)}">`).join('')}</datalist>
+        <label>${t('City')}<select id="c-city" required><option value="">${t('Choose your city')}</option>${cityOptions()}<option value="other">${t('Another town or village')}</option></select></label>
+        <label id="town" hidden>${t('Name of your town or village')}<input id="c-town" maxlength="40" autocomplete="address-level2"></label>
         <button class="btn dark">${t('Start chat')}</button><p class="hint">${t('Only the shop sees these details.')}</p>
       </form>`}
     </section>` : '<button class="btn" id="fab"></button>';
@@ -196,11 +199,15 @@ function renderChat() {
     $('#chat-x').onclick = () => { chat.open = false; renderChat(); $('#fab').focus(); };
     if (p) $('#unabout').onclick = () => { chat.about = null; $('.about').remove(); };
     if (!chat.data.name) {
-      ['c-name', 'c-phone', 'c-city'].forEach((id, i) => { $(`#${id}`).value = typed[i]; });
+      ['c-name', 'c-phone', 'c-city', 'c-town'].forEach((id, i) => { $(`#${id}`).value = typed[i]; });
+      const other = () => $('#c-city').value === 'other';
+      const showTown = () => { $('#town').hidden = !other(); $('#c-town').required = other(); };
+      showTown();
+      $('#c-city').onchange = () => { showTown(); if (other()) $('#c-town').focus(); };
       $('#who').onsubmit = (e) => {
         e.preventDefault();
         busy($('#who .btn'), async () => {
-          await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: $('#c-city').value, kind: chat.kind });
+          await api('POST', '/api/chat/start', { name: $('#c-name').value, phone: $('#c-phone').value, city: other() ? $('#c-town').value : $('#c-city').value, kind: chat.kind });
           await loadChat();
           $('#body').focus();
         });

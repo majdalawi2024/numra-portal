@@ -239,7 +239,7 @@ async function paintThread(full) {
   const focused = document.activeElement?.id === 'reply';
   box.dataset.id = id;
   desk.last = key;
-  box.innerHTML = `<header><button class="btn quiet" id="people-back">${t('Back')}</button><div class="who"><h1><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</h1><p>${c.phone ? `<a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a>` : ''} <bdi>${esc(c.city)}</bdi></p></div><button class="btn quiet" id="chat-del">${t('Delete chat')}</button></header>
+  box.innerHTML = `<header><button class="btn quiet" id="people-back">${t('Back')}</button><div class="who"><h1><bdi>${esc(c.name)}</bdi>${c.kind ? `<mark class="kind ${c.kind}">${t({ buyer: 'Buyer', seller: 'Seller' }[c.kind])}</mark>` : ''}</h1><p>${c.phone ? `<a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a>` : ''} <bdi>${esc(cityName(c.city))}</bdi></p></div><button class="btn quiet" id="chat-del">${t('Delete chat')}</button></header>
     ${p ? `<div class="deal"><div class="frame">${platePicture(p)}</div><div><strong>${esc(plateLabel(p))}</strong><span>${p.price == null ? t('No price set') : esc(money(p.price))}</span></div>
       <button class="btn ${p.sold ? 'quiet' : 'dark'}" id="deal">${t(p.sold ? 'Put back on sale' : 'Mark as sold')}</button></div>` : ''}
     <div id="alog">${bubbles(c.messages, 'admin')}</div>
